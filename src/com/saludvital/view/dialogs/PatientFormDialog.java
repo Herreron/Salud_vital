@@ -87,6 +87,7 @@ public class PatientFormDialog extends JDialog {
 
         initComponents();
         populateFields();
+        ResourceManager.applyAppIcon(this);
         pack();
         setMinimumSize(new Dimension(640, 560));
         setLocationRelativeTo(owner);

@@ -3,6 +3,7 @@ package com.saludvital.controller;
 import com.saludvital.dao.AppointmentDAO;
 import com.saludvital.dao.CatalogDAO;
 import com.saludvital.dao.DoctorDAO;
+import com.saludvital.dao.InvoiceDAO;
 import com.saludvital.dao.MedicationDAO;
 import com.saludvital.dao.PatientDAO;
 import com.saludvital.dao.ReportDAO;
@@ -54,6 +55,7 @@ public class AdminController {
     private final DoctorDAO doctorDAO;
     private final PatientDAO patientDAO;
     private final AppointmentDAO appointmentDAO;
+    private final InvoiceDAO invoiceDAO;
     private final ReportDAO reportDAO;
     private final Runnable onLogout;
 
@@ -82,7 +84,7 @@ public class AdminController {
     public AdminController(AdminPanel view, CatalogDAO catalogDAO, ServiceDAO serviceDAO,
                            MedicationDAO medicationDAO, UserDAO userDAO, DoctorDAO doctorDAO,
                            PatientDAO patientDAO, AppointmentDAO appointmentDAO,
-                           ReportDAO reportDAO, Runnable onLogout) {
+                           InvoiceDAO invoiceDAO, ReportDAO reportDAO, Runnable onLogout) {
         this.view = view;
         this.catalogDAO = catalogDAO;
         this.serviceDAO = serviceDAO;
@@ -91,6 +93,7 @@ public class AdminController {
         this.doctorDAO = doctorDAO;
         this.patientDAO = patientDAO;
         this.appointmentDAO = appointmentDAO;
+        this.invoiceDAO = invoiceDAO;
         this.reportDAO = reportDAO;
         this.onLogout = onLogout;
 
@@ -113,7 +116,9 @@ public class AdminController {
                 serviceDAO,
                 medicationDAO,
                 doctorDAO,
+                patientDAO,
                 appointmentDAO,
+                invoiceDAO,
                 reportDAO
         );
 

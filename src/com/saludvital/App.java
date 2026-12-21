@@ -2,6 +2,7 @@ package com.saludvital;
 
 import com.formdev.flatlaf.FlatLightLaf;
 import com.saludvital.config.DaoFactory;
+import com.saludvital.config.DatabaseConnection;
 import com.saludvital.controller.AdminController;
 import com.saludvital.controller.AuthController;
 import com.saludvital.controller.BillingController;
@@ -16,7 +17,9 @@ import com.saludvital.dao.PatientDAO;
 import com.saludvital.dao.ReportDAO;
 import com.saludvital.dao.ServiceDAO;
 import com.saludvital.dao.UserDAO;
+import com.saludvital.util.ResourceManager;
 import com.saludvital.view.MainFrame;
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 public class App {
@@ -24,11 +27,24 @@ public class App {
 
         // Librería FlatLaf para el frontend
         FlatLightLaf.setup();
+        ResourceManager.configureGlobalAppIcons();
 
         // Abrimos un nuevo hilo para ejecutar la interfaz gráfica
         SwingUtilities.invokeLater(new Runnable() {
             @Override
             public void run() {
+                if (DaoFactory.isUsingJdbc() && !DatabaseConnection.testConnection()) {
+                    JOptionPane.showMessageDialog(
+                            null,
+                            "No se pudo conectar con PostgreSQL.\n"
+                            + "Verifica que el servicio esté activo y revisa usuario, contraseña y base de datos\n"
+                            + "en 'config/db.properties' (o en las variables de entorno DB_*).",
+                            "Error de conexión a PostgreSQL",
+                            JOptionPane.ERROR_MESSAGE
+                    );
+                    return;
+                }
+
                 UserDAO userDAO = DaoFactory.createUserDAO();
                 PatientDAO patientDAO = DaoFactory.createPatientDAO();
                 CatalogDAO catalogDAO = DaoFactory.createCatalogDAO();
@@ -100,6 +116,7 @@ public class App {
                         doctorDAO,
                         patientDAO,
                         appointmentDAO,
+                        invoiceDAO,
                         reportDAO,
                         logoutAction
                 );

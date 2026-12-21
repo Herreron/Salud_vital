@@ -54,6 +54,7 @@ public class AppointmentDetailDialog extends JDialog {
         this.prescriptionItems = prescriptionItems;
 
         initComponents();
+        ResourceManager.applyAppIcon(this);
         pack();
         setMinimumSize(new Dimension(760, 620));
         setLocationRelativeTo(owner);

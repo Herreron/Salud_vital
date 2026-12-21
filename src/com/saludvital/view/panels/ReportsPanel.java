@@ -25,18 +25,26 @@ import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableModel;
 
-// Panel reutilizable con los 4 reportes gerenciales del sistema
+// Panel reutilizable con los 8 reportes gerenciales del sistema
 public class ReportsPanel extends JPanel {
 
     public static final String REPORT_CATALOG = "Servicios y especialidades";
     public static final String REPORT_PATIENT_APPT = "Citas por paciente";
     public static final String REPORT_MONTHLY_INCOME = "Ingresos mensuales por servicios adicionales";
     public static final String REPORT_STATS = "Ocupación médica, demanda y cancelaciones";
+    public static final String REPORT_DEBTS = "Cartera y deudas pendientes";
+    public static final String REPORT_REVENUE = "Facturación y recaudos por método de pago";
+    public static final String REPORT_SPECIALTY_DEMAND = "Demanda por especialidad y productividad médica";
+    public static final String REPORT_MEDICATIONS = "Consumo de medicamentos recetados";
 
     public static final String CARD_CATALOG = "CATALOG";
     public static final String CARD_PATIENT_APPT = "PATIENT_APPT";
     public static final String CARD_MONTHLY_INCOME = "MONTHLY_INCOME";
     public static final String CARD_STATS = "STATS";
+    public static final String CARD_DEBTS = "DEBTS";
+    public static final String CARD_REVENUE = "REVENUE";
+    public static final String CARD_SPECIALTY_DEMAND = "SPECIALTY_DEMAND";
+    public static final String CARD_MEDICATIONS = "MEDICATIONS";
 
     private static final String[] MONTHS = {
         "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -78,6 +86,38 @@ public class ReportsPanel extends JPanel {
     private DefaultTableModel serviceRankingTableModel;
     private JTable serviceRankingTable;
 
+    // Reporte 5: Cartera y deudas pendientes
+    private JLabel totalDebtKpiLabel;
+    private JLabel debtorsCountKpiLabel;
+    private JLabel pendingInvoicesKpiLabel;
+    private DefaultTableModel debtsTableModel;
+    private JTable debtsTable;
+
+    // Reporte 6: Facturación y recaudos por método de pago
+    private JLabel monthBilledKpiLabel;
+    private JLabel monthCollectedKpiLabel;
+    private JLabel monthPendingKpiLabel;
+    private DefaultTableModel paymentMethodTableModel;
+    private JTable paymentMethodTable;
+    private DefaultTableModel categoryRevenueTableModel;
+    private JTable categoryRevenueTable;
+
+    // Reporte 7: Demanda por especialidad y productividad médica
+    private JLabel totalApptsKpiLabel;
+    private JLabel finishedApptsKpiLabel;
+    private JLabel topSpecialtyKpiLabel;
+    private DefaultTableModel specialtySummaryTableModel;
+    private JTable specialtySummaryTable;
+    private DefaultTableModel doctorProductivityTableModel;
+    private JTable doctorProductivityTable;
+
+    // Reporte 8: Consumo de medicamentos recetados
+    private JLabel totalUnitsMedsKpiLabel;
+    private JLabel distinctMedsKpiLabel;
+    private JLabel medsValueKpiLabel;
+    private DefaultTableModel medicationsUsageTableModel;
+    private JTable medicationsUsageTable;
+
     public ReportsPanel() {
         initComponents();
     }
@@ -97,6 +137,10 @@ public class ReportsPanel extends JPanel {
         reportContainer.add(buildPatientAppointmentsCard(), CARD_PATIENT_APPT);
         reportContainer.add(buildMonthlyIncomeCard(), CARD_MONTHLY_INCOME);
         reportContainer.add(buildStatsCard(), CARD_STATS);
+        reportContainer.add(buildDebtsCard(), CARD_DEBTS);
+        reportContainer.add(buildRevenueCard(), CARD_REVENUE);
+        reportContainer.add(buildSpecialtyDemandCard(), CARD_SPECIALTY_DEMAND);
+        reportContainer.add(buildMedicationsCard(), CARD_MEDICATIONS);
 
         reportCardLayout.show(reportContainer, CARD_CATALOG);
         add(reportContainer, BorderLayout.CENTER);
@@ -124,10 +168,14 @@ public class ReportsPanel extends JPanel {
             REPORT_CATALOG,
             REPORT_PATIENT_APPT,
             REPORT_MONTHLY_INCOME,
-            REPORT_STATS
+            REPORT_STATS,
+            REPORT_DEBTS,
+            REPORT_REVENUE,
+            REPORT_SPECIALTY_DEMAND,
+            REPORT_MEDICATIONS
         });
         UiStyleHelper.stylePillComboBox(reportTypeCombo);
-        reportTypeCombo.setPreferredSize(new Dimension(285, 36));
+        reportTypeCombo.setPreferredSize(new Dimension(330, 36));
 
         monthCombo = new JComboBox<String>(MONTHS);
         UiStyleHelper.stylePillComboBox(monthCombo);
@@ -346,6 +394,221 @@ public class ReportsPanel extends JPanel {
         return panel;
     }
 
+    private JPanel buildDebtsCard() {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setOpaque(false);
+
+        JPanel kpiRow = new JPanel(new GridLayout(1, 3, 12, 0));
+        kpiRow.setOpaque(false);
+
+        totalDebtKpiLabel = new JLabel("$0", SwingConstants.CENTER);
+        debtorsCountKpiLabel = new JLabel("0", SwingConstants.CENTER);
+        pendingInvoicesKpiLabel = new JLabel("0", SwingConstants.CENTER);
+
+        kpiRow.add(createKpiCard("Total cartera pendiente", totalDebtKpiLabel, UiStyleHelper.DANGER_RED));
+        kpiRow.add(createKpiCard("Pacientes con deuda", debtorsCountKpiLabel, UiStyleHelper.AMBER_FG));
+        kpiRow.add(createKpiCard("Facturas con saldo", pendingInvoicesKpiLabel, UiStyleHelper.PRIMARY_TEAL));
+
+        RoundedPanel card = UiStyleHelper.createCardPanel(18);
+        card.setLayout(new BorderLayout(0, 10));
+        card.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+
+        JLabel title = new JLabel("Detalle de cartera y facturas con saldo pendiente");
+        title.setFont(ResourceManager.getBoldFont(18f));
+        title.setForeground(UiStyleHelper.TEXT_DARK);
+
+        debtsTableModel = createReadOnlyModel(new String[]{
+            "Factura", "Fecha", "Documento", "Paciente", "Categoría",
+            "Total", "Pagado", "Saldo pendiente", "Estado"
+        });
+        debtsTable = new JTable(debtsTableModel);
+        UiStyleHelper.styleCleanTable(debtsTable);
+        debtsTable.setRowHeight(36);
+        debtsTable.getColumnModel().getColumn(0).setPreferredWidth(110);
+        debtsTable.getColumnModel().getColumn(1).setPreferredWidth(90);
+        debtsTable.getColumnModel().getColumn(2).setPreferredWidth(115);
+        debtsTable.getColumnModel().getColumn(3).setPreferredWidth(200);
+        debtsTable.getColumnModel().getColumn(4).setPreferredWidth(135);
+        debtsTable.getColumnModel().getColumn(5).setPreferredWidth(100);
+        debtsTable.getColumnModel().getColumn(6).setPreferredWidth(100);
+        debtsTable.getColumnModel().getColumn(7).setPreferredWidth(115);
+        debtsTable.getColumnModel().getColumn(8).setPreferredWidth(85);
+
+        JScrollPane scroll = new JScrollPane(debtsTable);
+        UiStyleHelper.styleTableScrollPane(scroll);
+
+        card.add(title, BorderLayout.NORTH);
+        card.add(scroll, BorderLayout.CENTER);
+
+        panel.add(kpiRow, BorderLayout.NORTH);
+        panel.add(card, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildRevenueCard() {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setOpaque(false);
+
+        JPanel kpiRow = new JPanel(new GridLayout(1, 3, 12, 0));
+        kpiRow.setOpaque(false);
+
+        monthBilledKpiLabel = new JLabel("$0", SwingConstants.CENTER);
+        monthCollectedKpiLabel = new JLabel("$0", SwingConstants.CENTER);
+        monthPendingKpiLabel = new JLabel("$0", SwingConstants.CENTER);
+
+        kpiRow.add(createKpiCard("Facturado del mes", monthBilledKpiLabel, UiStyleHelper.PRIMARY_TEAL));
+        kpiRow.add(createKpiCard("Recaudado del mes", monthCollectedKpiLabel, UiStyleHelper.MINT_FG));
+        kpiRow.add(createKpiCard("Saldo por cobrar", monthPendingKpiLabel, UiStyleHelper.AMBER_FG));
+
+        JPanel tablesRow = new JPanel(new GridLayout(1, 2, 12, 0));
+        tablesRow.setOpaque(false);
+
+        RoundedPanel methodCard = UiStyleHelper.createCardPanel(18);
+        methodCard.setLayout(new BorderLayout(0, 8));
+        methodCard.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        JLabel methodTitle = new JLabel("Desglose por método de pago");
+        methodTitle.setFont(ResourceManager.getBoldFont(18f));
+        methodTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        paymentMethodTableModel = createReadOnlyModel(
+                new String[]{"Método de pago", "Pagos", "Total recaudado", "% Participación"});
+        paymentMethodTable = new JTable(paymentMethodTableModel);
+        UiStyleHelper.styleCleanTable(paymentMethodTable);
+        paymentMethodTable.setRowHeight(36);
+        JScrollPane methodScroll = new JScrollPane(paymentMethodTable);
+        UiStyleHelper.styleTableScrollPane(methodScroll);
+        methodCard.add(methodTitle, BorderLayout.NORTH);
+        methodCard.add(methodScroll, BorderLayout.CENTER);
+
+        RoundedPanel catCard = UiStyleHelper.createCardPanel(18);
+        catCard.setLayout(new BorderLayout(0, 8));
+        catCard.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        JLabel catTitle = new JLabel("Ingresos por categoría de paciente");
+        catTitle.setFont(ResourceManager.getBoldFont(18f));
+        catTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        categoryRevenueTableModel = createReadOnlyModel(
+                new String[]{"Categoría", "Facturas", "Facturado", "Recaudado", "Pendiente"});
+        categoryRevenueTable = new JTable(categoryRevenueTableModel);
+        UiStyleHelper.styleCleanTable(categoryRevenueTable);
+        categoryRevenueTable.setRowHeight(36);
+        JScrollPane catScroll = new JScrollPane(categoryRevenueTable);
+        UiStyleHelper.styleTableScrollPane(catScroll);
+        catCard.add(catTitle, BorderLayout.NORTH);
+        catCard.add(catScroll, BorderLayout.CENTER);
+
+        tablesRow.add(methodCard);
+        tablesRow.add(catCard);
+
+        panel.add(kpiRow, BorderLayout.NORTH);
+        panel.add(tablesRow, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildSpecialtyDemandCard() {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setOpaque(false);
+
+        JPanel kpiRow = new JPanel(new GridLayout(1, 3, 12, 0));
+        kpiRow.setOpaque(false);
+
+        totalApptsKpiLabel = new JLabel("0", SwingConstants.CENTER);
+        finishedApptsKpiLabel = new JLabel("0", SwingConstants.CENTER);
+        topSpecialtyKpiLabel = new JLabel("Sin registros", SwingConstants.CENTER);
+
+        kpiRow.add(createKpiCard("Total citas registradas", totalApptsKpiLabel, UiStyleHelper.PRIMARY_TEAL));
+        kpiRow.add(createKpiCard("Citas finalizadas", finishedApptsKpiLabel, UiStyleHelper.MINT_FG));
+        kpiRow.add(createKpiCard("Especialidad más demandada", topSpecialtyKpiLabel, UiStyleHelper.AMBER_FG));
+
+        JPanel tablesRow = new JPanel(new GridLayout(1, 2, 12, 0));
+        tablesRow.setOpaque(false);
+
+        RoundedPanel specCard = UiStyleHelper.createCardPanel(18);
+        specCard.setLayout(new BorderLayout(0, 8));
+        specCard.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        JLabel specTitle = new JLabel("Resumen por especialidad");
+        specTitle.setFont(ResourceManager.getBoldFont(18f));
+        specTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        specialtySummaryTableModel = createReadOnlyModel(
+                new String[]{"Especialidad", "Médicos", "Total citas", "Finalizadas", "Canceladas", "% Cancelación"});
+        specialtySummaryTable = new JTable(specialtySummaryTableModel);
+        UiStyleHelper.styleCleanTable(specialtySummaryTable);
+        specialtySummaryTable.setRowHeight(36);
+        JScrollPane specScroll = new JScrollPane(specialtySummaryTable);
+        UiStyleHelper.styleTableScrollPane(specScroll);
+        specCard.add(specTitle, BorderLayout.NORTH);
+        specCard.add(specScroll, BorderLayout.CENTER);
+
+        RoundedPanel docCard = UiStyleHelper.createCardPanel(18);
+        docCard.setLayout(new BorderLayout(0, 8));
+        docCard.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        JLabel docTitle = new JLabel("Productividad por médico");
+        docTitle.setFont(ResourceManager.getBoldFont(18f));
+        docTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        doctorProductivityTableModel = createReadOnlyModel(
+                new String[]{"Médico", "Especialidad", "Total citas", "Finalizadas", "Activas"});
+        doctorProductivityTable = new JTable(doctorProductivityTableModel);
+        UiStyleHelper.styleCleanTable(doctorProductivityTable);
+        doctorProductivityTable.setRowHeight(36);
+        JScrollPane docScroll = new JScrollPane(doctorProductivityTable);
+        UiStyleHelper.styleTableScrollPane(docScroll);
+        docCard.add(docTitle, BorderLayout.NORTH);
+        docCard.add(docScroll, BorderLayout.CENTER);
+
+        tablesRow.add(specCard);
+        tablesRow.add(docCard);
+
+        panel.add(kpiRow, BorderLayout.NORTH);
+        panel.add(tablesRow, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildMedicationsCard() {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setOpaque(false);
+
+        JPanel kpiRow = new JPanel(new GridLayout(1, 3, 12, 0));
+        kpiRow.setOpaque(false);
+
+        totalUnitsMedsKpiLabel = new JLabel("0", SwingConstants.CENTER);
+        distinctMedsKpiLabel = new JLabel("0", SwingConstants.CENTER);
+        medsValueKpiLabel = new JLabel("$0", SwingConstants.CENTER);
+
+        kpiRow.add(createKpiCard("Unidades recetadas", totalUnitsMedsKpiLabel, UiStyleHelper.PRIMARY_TEAL));
+        kpiRow.add(createKpiCard("Medicamentos distintos", distinctMedsKpiLabel, UiStyleHelper.AMBER_FG));
+        kpiRow.add(createKpiCard("Valor estimado recetas", medsValueKpiLabel, UiStyleHelper.MINT_FG));
+
+        RoundedPanel card = UiStyleHelper.createCardPanel(18);
+        card.setLayout(new BorderLayout(0, 10));
+        card.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+
+        JLabel title = new JLabel("Ranking mensual de medicamentos recetados");
+        title.setFont(ResourceManager.getBoldFont(18f));
+        title.setForeground(UiStyleHelper.TEXT_DARK);
+
+        medicationsUsageTableModel = createReadOnlyModel(new String[]{
+            "Pos.", "Medicamento", "Presentación", "Vía", "Recetas", "Unidades", "Valor estimado"
+        });
+        medicationsUsageTable = new JTable(medicationsUsageTableModel);
+        UiStyleHelper.styleCleanTable(medicationsUsageTable);
+        medicationsUsageTable.setRowHeight(36);
+        medicationsUsageTable.getColumnModel().getColumn(0).setPreferredWidth(55);
+        medicationsUsageTable.getColumnModel().getColumn(1).setPreferredWidth(230);
+        medicationsUsageTable.getColumnModel().getColumn(2).setPreferredWidth(120);
+        medicationsUsageTable.getColumnModel().getColumn(3).setPreferredWidth(110);
+        medicationsUsageTable.getColumnModel().getColumn(4).setPreferredWidth(85);
+        medicationsUsageTable.getColumnModel().getColumn(5).setPreferredWidth(90);
+        medicationsUsageTable.getColumnModel().getColumn(6).setPreferredWidth(130);
+
+        JScrollPane scroll = new JScrollPane(medicationsUsageTable);
+        UiStyleHelper.styleTableScrollPane(scroll);
+
+        card.add(title, BorderLayout.NORTH);
+        card.add(scroll, BorderLayout.CENTER);
+
+        panel.add(kpiRow, BorderLayout.NORTH);
+        panel.add(card, BorderLayout.CENTER);
+        return panel;
+    }
+
     private RoundedPanel createKpiCard(String caption, JLabel valueLabel, java.awt.Color accent) {
         RoundedPanel card = UiStyleHelper.createCardPanel(18);
         card.setLayout(new BorderLayout(0, 6));
@@ -459,5 +722,77 @@ public class ReportsPanel extends JPanel {
 
     public DefaultTableModel getServiceRankingTableModel() {
         return serviceRankingTableModel;
+    }
+
+    public JLabel getTotalDebtKpiLabel() {
+        return totalDebtKpiLabel;
+    }
+
+    public JLabel getDebtorsCountKpiLabel() {
+        return debtorsCountKpiLabel;
+    }
+
+    public JLabel getPendingInvoicesKpiLabel() {
+        return pendingInvoicesKpiLabel;
+    }
+
+    public DefaultTableModel getDebtsTableModel() {
+        return debtsTableModel;
+    }
+
+    public JLabel getMonthBilledKpiLabel() {
+        return monthBilledKpiLabel;
+    }
+
+    public JLabel getMonthCollectedKpiLabel() {
+        return monthCollectedKpiLabel;
+    }
+
+    public JLabel getMonthPendingKpiLabel() {
+        return monthPendingKpiLabel;
+    }
+
+    public DefaultTableModel getPaymentMethodTableModel() {
+        return paymentMethodTableModel;
+    }
+
+    public DefaultTableModel getCategoryRevenueTableModel() {
+        return categoryRevenueTableModel;
+    }
+
+    public JLabel getTotalApptsKpiLabel() {
+        return totalApptsKpiLabel;
+    }
+
+    public JLabel getFinishedApptsKpiLabel() {
+        return finishedApptsKpiLabel;
+    }
+
+    public JLabel getTopSpecialtyKpiLabel() {
+        return topSpecialtyKpiLabel;
+    }
+
+    public DefaultTableModel getSpecialtySummaryTableModel() {
+        return specialtySummaryTableModel;
+    }
+
+    public DefaultTableModel getDoctorProductivityTableModel() {
+        return doctorProductivityTableModel;
+    }
+
+    public JLabel getTotalUnitsMedsKpiLabel() {
+        return totalUnitsMedsKpiLabel;
+    }
+
+    public JLabel getDistinctMedsKpiLabel() {
+        return distinctMedsKpiLabel;
+    }
+
+    public JLabel getMedsValueKpiLabel() {
+        return medsValueKpiLabel;
+    }
+
+    public DefaultTableModel getMedicationsUsageTableModel() {
+        return medicationsUsageTableModel;
     }
 }
