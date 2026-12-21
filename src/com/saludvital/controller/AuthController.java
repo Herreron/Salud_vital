@@ -128,7 +128,7 @@ public class AuthController {
             }
             mainFrame.getDoctorPanel().showDoctorTab(DoctorPanel.TAB_AGENDA);
             mainFrame.showView(MainFrame.DOCTOR_VIEW);
-        } else if (role == UserRole.ADMINISTRATOR || role == UserRole.DIRECTOR) {
+        } else if (role == UserRole.ADMINISTRATOR) {
             AdminPanel adminPanel = mainFrame.getAdminPanel();
             adminPanel.getHeaderPanel().setUserProfile(employee.getName(), role.getDisplayName());
             if (adminController != null) {

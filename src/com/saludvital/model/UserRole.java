@@ -4,8 +4,7 @@ package com.saludvital.model;
 public enum UserRole {
     RECEPTIONIST("Recepción"),
     DOCTOR("Médico"),
-    ADMINISTRATOR("Administrador"),
-    DIRECTOR("Dirección");
+    ADMINISTRATOR("Administrador");
 
     private final String displayName;
 

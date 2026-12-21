@@ -84,7 +84,7 @@ CREATE TABLE empleado (
     telefono VARCHAR(40),
     usuario VARCHAR(80) NOT NULL UNIQUE,
     contrasena VARCHAR(120) NOT NULL,
-    rol VARCHAR(30) NOT NULL CHECK (rol IN ('ADMINISTRADOR', 'RECEPCIONISTA', 'MEDICO', 'DIRECTOR')),
+    rol VARCHAR(30) NOT NULL CHECK (rol IN ('ADMINISTRADOR', 'RECEPCIONISTA', 'MEDICO')),
     supervisor_id INTEGER REFERENCES empleado(id),
     departamento VARCHAR(100),
     fecha_ingreso DATE,

@@ -1020,6 +1020,11 @@ public class AdminController {
                     return;
                 }
                 Employee emp = employeesList.get(row);
+                if (emp.getRole() == UserRole.ADMINISTRATOR) {
+                    view.getStaffWarningLabel().setText(
+                            "No se puede eliminar al único Administrador del sistema.");
+                    return;
+                }
                 if (isEmployeeSupervisingOthers(emp.getId())) {
                     view.getStaffWarningLabel().setText("No se puede eliminar: supervisa a otros empleados.");
                     return;
@@ -1120,8 +1125,7 @@ public class AdminController {
                 if (editingEmployeeId != null && candidate.getId() == editingEmployeeId.intValue()) {
                     continue;
                 }
-                if (candidate.getRole() == UserRole.ADMINISTRATOR
-                        || candidate.getRole() == UserRole.DIRECTOR) {
+                if (candidate.getRole() == UserRole.ADMINISTRATOR) {
                     eligible.add(candidate);
                 }
             }
@@ -1217,7 +1221,11 @@ public class AdminController {
         LocalDate today = LocalDate.now();
         view.getStaffHireDateField().setText(today.format(DATE_FMT));
         updateSeniorityHintLabel(today);
+        view.getStaffRoleCombo().removeAllItems();
+        view.getStaffRoleCombo().addItem(UserRole.RECEPTIONIST);
+        view.getStaffRoleCombo().addItem(UserRole.DOCTOR);
         view.getStaffRoleCombo().setSelectedItem(UserRole.RECEPTIONIST);
+        view.getStaffRoleCombo().setEnabled(true);
         if (view.getStaffSpecialtyCombo().getItemCount() > 0) {
             view.getStaffSpecialtyCombo().setSelectedIndex(0);
         }
@@ -1254,7 +1262,17 @@ public class AdminController {
             updateSeniorityHintLabel(null);
         }
 
-        view.getStaffRoleCombo().setSelectedItem(emp.getRole());
+        view.getStaffRoleCombo().removeAllItems();
+        view.getStaffRoleCombo().addItem(UserRole.RECEPTIONIST);
+        view.getStaffRoleCombo().addItem(UserRole.DOCTOR);
+        if (emp.getRole() == UserRole.ADMINISTRATOR) {
+            view.getStaffRoleCombo().addItem(UserRole.ADMINISTRATOR);
+            view.getStaffRoleCombo().setSelectedItem(UserRole.ADMINISTRATOR);
+            view.getStaffRoleCombo().setEnabled(false);
+        } else {
+            view.getStaffRoleCombo().setSelectedItem(emp.getRole());
+            view.getStaffRoleCombo().setEnabled(true);
+        }
         view.getStaffLicenseField().setText(safeStr(emp.getMedicalLicense()));
         if (emp.getWorkShift() != null) {
             view.getStaffShiftCombo().setSelectedItem(emp.getWorkShift());
@@ -1298,6 +1316,24 @@ public class AdminController {
         if (docNumber.isEmpty() || name.isEmpty() || hireDateText.isEmpty()) {
             view.getStaffWarningLabel().setText("Documento, nombre y fecha de ingreso son obligatorios.");
             return;
+        }
+        if (role == UserRole.ADMINISTRATOR && editingEmployeeId == null) {
+            view.getStaffWarningLabel().setText(
+                    "Solo puede existir un Administrador en el sistema; no se pueden contratar más administradores.");
+            return;
+        }
+        if (role == UserRole.ADMINISTRATOR && editingEmployeeId != null) {
+            Employee currentEditing = userDAO.findById(editingEmployeeId.intValue());
+            if (currentEditing == null || currentEditing.getRole() != UserRole.ADMINISTRATOR) {
+                view.getStaffWarningLabel().setText(
+                        "Solo puede existir un Administrador en el sistema.");
+                return;
+            }
+            if (!active) {
+                view.getStaffWarningLabel().setText(
+                        "El único Administrador del sistema debe permanecer activo.");
+                return;
+            }
         }
         LocalDate hireDate = parseDate(hireDateText);
         if (hireDate == null) {

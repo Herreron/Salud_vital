@@ -701,8 +701,6 @@ public class AdminPanel extends JPanel {
         staffCredentialsInfoLabel.setForeground(UiStyleHelper.TEXT_MUTED);
 
         staffRoleCombo = new JComboBox<UserRole>(new UserRole[]{
-            UserRole.ADMINISTRATOR,
-            UserRole.DIRECTOR,
             UserRole.RECEPTIONIST,
             UserRole.DOCTOR
         });
