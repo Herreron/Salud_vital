@@ -1,0 +1,5 @@
+db.host=127.0.0.1
+db.port=5432
+db.name=salud_vital
+db.user=postgres
+db.password=CAMBIAR_CLAVE_LOCAL
