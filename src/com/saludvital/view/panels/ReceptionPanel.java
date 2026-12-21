@@ -55,12 +55,14 @@ public class ReceptionPanel extends JPanel {
     public static final String CARD_CANCEL = "CANCEL";
     public static final String CARD_ARRIVAL = "ARRIVAL";
     public static final String CARD_URGENCY = "URGENCY";
+    public static final String CARD_HISTORY = "HISTORY";
 
     public static final String REASON_SCHEDULE = "Agendar cita";
     public static final String REASON_RESCHEDULE = "Reagendar cita";
     public static final String REASON_CANCEL = "Cancelar cita";
     public static final String REASON_ARRIVAL = "Registrar llegada";
     public static final String REASON_URGENCY = "Urgencia";
+    public static final String REASON_HISTORY = "Historial de citas";
 
     public static final String ALL_OPTION = "TODOS";
     public static final String SELECT_SPECIALTY_PLACEHOLDER = "Seleccione especialidad";
@@ -153,6 +155,15 @@ public class ReceptionPanel extends JPanel {
     private JTable walkInTable;
     private JLabel walkInMessageLabel;
 
+    // Carta HISTORY (historial rápido de citas del paciente)
+    private JComboBox<Object> historySpecialtyCombo;
+    private JComboBox<String> historyStatusCombo;
+    private JButton historyFilterButton;
+    private JLabel historyCountLabel;
+    private DefaultTableModel historyTableModel;
+    private JTable historyTable;
+    private JLabel historyMessageLabel;
+
     public ReceptionPanel() {
         this.billingPanel = new BillingPanel();
         initComponents();
@@ -213,6 +224,7 @@ public class ReceptionPanel extends JPanel {
         workflowContainer.add(buildCancelCard(), CARD_CANCEL);
         workflowContainer.add(buildArrivalCard(), CARD_ARRIVAL);
         workflowContainer.add(buildUrgencyCard(), CARD_URGENCY);
+        workflowContainer.add(buildHistoryCard(), CARD_HISTORY);
         workflowCardLayout.show(workflowContainer, CARD_EMPTY);
 
         rightColumn.add(patientHeaderContainer, BorderLayout.NORTH);
@@ -258,7 +270,8 @@ public class ReceptionPanel extends JPanel {
             REASON_RESCHEDULE,
             REASON_CANCEL,
             REASON_ARRIVAL,
-            REASON_URGENCY
+            REASON_URGENCY,
+            REASON_HISTORY
         });
         UiStyleHelper.stylePillComboBox(reasonCombo);
         reasonCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
@@ -1121,12 +1134,15 @@ public class ReceptionPanel extends JPanel {
         schedSpecialtyCombo.removeAllItems();
         schedSpecialtyCombo.addItem(SELECT_SPECIALTY_PLACEHOLDER);
         walkInSpecialtyCombo.removeAllItems();
+        historySpecialtyCombo.removeAllItems();
+        historySpecialtyCombo.addItem(ALL_OPTION);
         if (specialties != null) {
             for (int i = 0; i < specialties.size(); i++) {
                 ClinicalSpecialty s = specialties.get(i);
                 if (s.isActive()) {
                     schedSpecialtyCombo.addItem(s);
                     walkInSpecialtyCombo.addItem(s);
+                    historySpecialtyCombo.addItem(s);
                 }
             }
         }
@@ -1437,8 +1453,121 @@ public class ReceptionPanel extends JPanel {
         return walkInTable;
     }
 
+    private JPanel buildHistoryCard() {
+        JPanel panel = new JPanel(new BorderLayout(0, 10));
+        panel.setOpaque(false);
+
+        RoundedPanel filterCard = UiStyleHelper.createCardPanel(18);
+        filterCard.setLayout(new BoxLayout(filterCard, BoxLayout.Y_AXIS));
+        filterCard.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+
+        JLabel title = new JLabel("Historial de citas");
+        title.setFont(ResourceManager.getBoldFont(26f));
+        title.setForeground(UiStyleHelper.TEXT_DARK);
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 6));
+        controls.setOpaque(false);
+        controls.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel specLabel = new JLabel("Especialidad:");
+        specLabel.setFont(ResourceManager.getBoldFont(13f));
+        specLabel.setForeground(UiStyleHelper.TEXT_DARK);
+
+        historySpecialtyCombo = new JComboBox<Object>();
+        historySpecialtyCombo.addItem(ALL_OPTION);
+        UiStyleHelper.stylePillComboBox(historySpecialtyCombo);
+        historySpecialtyCombo.setPreferredSize(new Dimension(190, 36));
+
+        JLabel statusLabel = new JLabel("Estado:");
+        statusLabel.setFont(ResourceManager.getBoldFont(13f));
+        statusLabel.setForeground(UiStyleHelper.TEXT_DARK);
+
+        historyStatusCombo = new JComboBox<String>(new String[]{
+            ALL_OPTION, "Programada", "En espera", "En curso", "Finalizada", "Cancelada"
+        });
+        UiStyleHelper.stylePillComboBox(historyStatusCombo);
+        historyStatusCombo.setPreferredSize(new Dimension(140, 36));
+
+        historyFilterButton = new JButton("Filtrar");
+        UiStyleHelper.styleSecondaryButton(historyFilterButton);
+        historyFilterButton.setPreferredSize(new Dimension(115, 36));
+
+        controls.add(specLabel);
+        controls.add(historySpecialtyCombo);
+        controls.add(statusLabel);
+        controls.add(historyStatusCombo);
+        controls.add(historyFilterButton);
+
+        filterCard.add(title);
+        filterCard.add(controls);
+
+        RoundedPanel tableCard = UiStyleHelper.createCardPanel(18);
+        tableCard.setLayout(new BorderLayout(0, 10));
+        tableCard.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+
+        JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        header.setOpaque(false);
+        JLabel tableTitle = new JLabel("Citas registradas del paciente");
+        tableTitle.setFont(ResourceManager.getBoldFont(20f));
+        tableTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        historyCountLabel = new JLabel("(0 citas)");
+        historyCountLabel.setFont(ResourceManager.getRegularFont(14f));
+        historyCountLabel.setForeground(UiStyleHelper.TEXT_MUTED);
+        header.add(tableTitle);
+        header.add(historyCountLabel);
+
+        historyTableModel = createReadOnlyTableModel(
+                new String[]{"Fecha", "Hora", "Especialidad", "Tipo de consulta", "Médico", "Estado"}, -1);
+        historyTable = new JTable(historyTableModel);
+        UiStyleHelper.styleCleanTable(historyTable);
+        historyTable.setRowHeight(38);
+        historyTable.getColumnModel().getColumn(5).setPreferredWidth(115);
+        historyTable.getColumnModel().getColumn(5).setCellRenderer(
+                new com.saludvital.view.components.StatusPillTableCellRenderer());
+
+        JScrollPane scroll = new JScrollPane(historyTable);
+        UiStyleHelper.styleTableScrollPane(scroll);
+
+        historyMessageLabel = new JLabel(" ");
+        historyMessageLabel.setFont(ResourceManager.getBoldFont(13f));
+        historyMessageLabel.setForeground(UiStyleHelper.TEXT_MUTED);
+
+        tableCard.add(header, BorderLayout.NORTH);
+        tableCard.add(scroll, BorderLayout.CENTER);
+        tableCard.add(historyMessageLabel, BorderLayout.SOUTH);
+
+        panel.add(filterCard, BorderLayout.NORTH);
+        panel.add(tableCard, BorderLayout.CENTER);
+        return panel;
+    }
+
     public JLabel getWalkInMessageLabel() {
         return walkInMessageLabel;
+    }
+
+    public JComboBox<Object> getHistorySpecialtyCombo() {
+        return historySpecialtyCombo;
+    }
+
+    public JComboBox<String> getHistoryStatusCombo() {
+        return historyStatusCombo;
+    }
+
+    public JButton getHistoryFilterButton() {
+        return historyFilterButton;
+    }
+
+    public JLabel getHistoryCountLabel() {
+        return historyCountLabel;
+    }
+
+    public DefaultTableModel getHistoryTableModel() {
+        return historyTableModel;
+    }
+
+    public JLabel getHistoryMessageLabel() {
+        return historyMessageLabel;
     }
 
     public void addTextFieldChangeListener(JTextField field, DocumentListener listener) {

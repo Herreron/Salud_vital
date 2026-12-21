@@ -13,7 +13,6 @@ import com.saludvital.model.Appointment;
 import com.saludvital.model.AppointmentServiceCharge;
 import com.saludvital.model.AppointmentStatus;
 import com.saludvital.model.ClinicalSpecialty;
-import com.saludvital.model.ConsultationType;
 import com.saludvital.model.Doctor;
 import com.saludvital.model.Invoice;
 import com.saludvital.model.Medication;
@@ -39,7 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import javax.swing.table.DefaultTableModel;
 
-// Controlador MVC para generación de los 8 reportes gerenciales
+// Controlador MVC para generación automática de los 6 reportes gerenciales
 public class ReportsController {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -54,7 +53,6 @@ public class ReportsController {
     private final PatientDAO patientDAO;
     private final AppointmentDAO appointmentDAO;
     private final InvoiceDAO invoiceDAO;
-    private final ReportDAO reportDAO;
 
     public ReportsController(ReportsPanel view, CatalogDAO catalogDAO, ServiceDAO serviceDAO,
                              MedicationDAO medicationDAO, DoctorDAO doctorDAO,
@@ -68,17 +66,19 @@ public class ReportsController {
         this.patientDAO = patientDAO;
         this.appointmentDAO = appointmentDAO;
         this.invoiceDAO = invoiceDAO;
-        this.reportDAO = reportDAO;
 
         initController();
     }
 
     private void initController() {
+        refreshSpecialtiesFilter();
+
         view.getReportTypeCombo().addItemListener(new ItemListener() {
             @Override
             public void itemStateChanged(ItemEvent e) {
                 if (e.getStateChange() == ItemEvent.SELECTED) {
-                    updateFilterStatesForReportType();
+                    updateFilterVisibilityForReportType();
+                    generateSelectedReport();
                 }
             }
         });
@@ -97,8 +97,12 @@ public class ReportsController {
             }
         });
 
-        updateFilterStatesForReportType();
-        generateCatalogReport();
+        updateFilterVisibilityForReportType();
+        generateSelectedReport();
+    }
+
+    public void refreshSpecialtiesFilter() {
+        view.loadSpecialtiesFilter(catalogDAO.findAllSpecialties());
     }
 
     public void generateSelectedReport() {
@@ -107,18 +111,12 @@ public class ReportsController {
         if (selected == null) {
             return;
         }
-        if (ReportsPanel.REPORT_CATALOG.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_CATALOG);
-            generateCatalogReport();
-        } else if (ReportsPanel.REPORT_PATIENT_APPT.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_PATIENT_APPT);
-            generatePatientAppointmentsReport();
+        if (ReportsPanel.REPORT_APPOINTMENTS.equals(selected)) {
+            view.showReportCard(ReportsPanel.CARD_APPOINTMENTS);
+            generateAppointmentsReport();
         } else if (ReportsPanel.REPORT_MONTHLY_INCOME.equals(selected)) {
             view.showReportCard(ReportsPanel.CARD_MONTHLY_INCOME);
             generateMonthlyIncomeReport();
-        } else if (ReportsPanel.REPORT_STATS.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_STATS);
-            generateStatsReport();
         } else if (ReportsPanel.REPORT_DEBTS.equals(selected)) {
             view.showReportCard(ReportsPanel.CARD_DEBTS);
             generateDebtsReport();
@@ -134,127 +132,63 @@ public class ReportsController {
         }
     }
 
-    private void updateFilterStatesForReportType() {
+    private void updateFilterVisibilityForReportType() {
         String selected = (String) view.getReportTypeCombo().getSelectedItem();
         view.getWarningLabel().setText(" ");
 
-        boolean needsPatientDoc = ReportsPanel.REPORT_PATIENT_APPT.equals(selected);
-        boolean needsMonthYear = ReportsPanel.REPORT_MONTHLY_INCOME.equals(selected)
-                || ReportsPanel.REPORT_REVENUE.equals(selected)
-                || ReportsPanel.REPORT_MEDICATIONS.equals(selected);
-
-        view.getPatientDocField().setEnabled(needsPatientDoc);
-        view.getMonthCombo().setEnabled(needsMonthYear);
-        view.getYearCombo().setEnabled(needsMonthYear);
-
-        if (ReportsPanel.REPORT_CATALOG.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_CATALOG);
-        } else if (ReportsPanel.REPORT_PATIENT_APPT.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_PATIENT_APPT);
+        if (ReportsPanel.REPORT_APPOINTMENTS.equals(selected)) {
+            view.setFilterVisibility(true, true, true);
         } else if (ReportsPanel.REPORT_MONTHLY_INCOME.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_MONTHLY_INCOME);
-        } else if (ReportsPanel.REPORT_STATS.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_STATS);
+            view.setFilterVisibility(true, false, false);
         } else if (ReportsPanel.REPORT_DEBTS.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_DEBTS);
+            view.setFilterVisibility(false, false, true);
         } else if (ReportsPanel.REPORT_REVENUE.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_REVENUE);
+            view.setFilterVisibility(true, false, false);
         } else if (ReportsPanel.REPORT_SPECIALTY_DEMAND.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_SPECIALTY_DEMAND);
+            view.setFilterVisibility(true, false, false);
         } else if (ReportsPanel.REPORT_MEDICATIONS.equals(selected)) {
-            view.showReportCard(ReportsPanel.CARD_MEDICATIONS);
+            view.setFilterVisibility(true, false, false);
         }
     }
 
-    // Reporte 1: Servicios, especialidades y tipos de consulta con sus costos
-    private void generateCatalogReport() {
-        DefaultTableModel model = view.getCatalogTableModel();
+    // Reporte 1: Auditoría de citas filtrable por Mes/Año, Especialidad y Documento opcional
+    private void generateAppointmentsReport() {
+        DefaultTableModel model = view.getApptTableModel();
         model.setRowCount(0);
+
+        int month = view.getMonthCombo().getSelectedIndex() + 1;
+        int year = getSelectedYear();
+        Object specObj = view.getSpecialtyFilterCombo().getSelectedItem();
+        Integer filterSpecId = null;
+        if (specObj instanceof ClinicalSpecialty) {
+            filterSpecId = Integer.valueOf(((ClinicalSpecialty) specObj).getId());
+        }
+        String docFilter = view.getPatientDocField().getText().trim().toLowerCase();
+
+        List<Appointment> all = appointmentDAO.findAll();
         int count = 0;
-
-        List<ConsultationType> types = catalogDAO.findAllConsultationTypes();
-        for (int i = 0; i < types.size(); i++) {
-            ConsultationType t = types.get(i);
-            model.addRow(new Object[]{
-                "Tipo de consulta",
-                "TC-" + t.getId(),
-                t.getName(),
-                t.getDescription(),
-                UiStyleHelper.formatCurrency(t.getBaseCost())
-            });
-            count = count + 1;
-        }
-
-        List<ClinicalSpecialty> specialties = catalogDAO.findAllSpecialties();
-        for (int i = 0; i < specialties.size(); i++) {
-            ClinicalSpecialty s = specialties.get(i);
-            ConsultationType defaultType = catalogDAO.findConsultationTypeById(s.getDefaultConsultationTypeId());
-            BigDecimal refCost = BigDecimal.ZERO;
-            String detail = s.getDescription();
-            if (defaultType != null) {
-                refCost = defaultType.getBaseCost();
-                detail = detail + " (" + defaultType.getName() + ")";
+        for (int i = 0; i < all.size(); i++) {
+            Appointment a = all.get(i);
+            if (a.getDate() == null) {
+                continue;
             }
-            model.addRow(new Object[]{
-                "Especialidad",
-                "ESP-" + s.getId(),
-                s.getName(),
-                detail,
-                UiStyleHelper.formatCurrency(refCost)
-            });
-            count = count + 1;
-        }
-
-        List<AdditionalService> services = serviceDAO.findAllServices();
-        for (int i = 0; i < services.size(); i++) {
-            AdditionalService srv = services.get(i);
-            model.addRow(new Object[]{
-                "Servicio adicional",
-                srv.getCode(),
-                srv.getName(),
-                srv.getCategory() + " - " + srv.getDescription(),
-                UiStyleHelper.formatCurrency(srv.getUnitCost())
-            });
-            count = count + 1;
-        }
-
-        if (medicationDAO != null) {
-            List<Medication> medications = medicationDAO.findAll();
-            for (int i = 0; i < medications.size(); i++) {
-                Medication med = medications.get(i);
-                model.addRow(new Object[]{
-                    "Medicamento",
-                    "MED-" + med.getId(),
-                    med.toString(),
-                    med.getAdministrationRoute() + " - " + med.getDescription(),
-                    UiStyleHelper.formatCurrency(med.getUnitPrice())
-                });
-                count = count + 1;
+            if (a.getDate().getYear() != year || a.getDate().getMonthValue() != month) {
+                continue;
             }
-        }
-
-        view.getCatalogCountLabel().setText("(" + count + " registros)");
-    }
-
-    // Reporte 2: Citas agendadas por un paciente específico
-    private void generatePatientAppointmentsReport() {
-        DefaultTableModel model = view.getPatientApptTableModel();
-        model.setRowCount(0);
-
-        String doc = view.getPatientDocField().getText().trim();
-        if (doc.isEmpty()) {
-            view.getWarningLabel().setText("Ingresa un número de documento para consultar las citas del paciente.");
-            view.getPatientApptCountLabel().setText("(0 citas)");
-            return;
-        }
-
-        List<Appointment> appointments = reportDAO.getPatientAppointmentsReport(doc);
-        for (int i = 0; i < appointments.size(); i++) {
-            Appointment a = appointments.get(i);
-            String dateStr = "-";
-            if (a.getDate() != null) {
-                dateStr = a.getDate().format(DATE_FMT);
+            if (filterSpecId != null && a.getSpecialtyId() != filterSpecId.intValue()) {
+                continue;
             }
+            if (!docFilter.isEmpty()) {
+                String docText = "";
+                if (a.getPatientDocument() != null) {
+                    docText = a.getPatientDocument().toLowerCase();
+                }
+                if (!docText.contains(docFilter)) {
+                    continue;
+                }
+            }
+
+            String dateStr = a.getDate().format(DATE_FMT);
             String timeStr = "-";
             if (a.getStartTime() != null) {
                 timeStr = a.getStartTime().format(TIME_FMT);
@@ -262,41 +196,50 @@ public class ReportsController {
             model.addRow(new Object[]{
                 dateStr,
                 timeStr,
+                a.getPatientDocument(),
+                a.getPatientName(),
+                a.getSpecialtyName(),
                 a.getConsultationTypeName(),
                 a.getDoctorName(),
-                a.getSpecialtyName(),
                 a.getStatus().getDisplayName()
             });
+            count = count + 1;
         }
 
-        int count = appointments.size();
         if (count == 1) {
-            view.getPatientApptCountLabel().setText("(1 cita)");
+            view.getApptCountLabel().setText("(1 cita)");
         } else {
-            view.getPatientApptCountLabel().setText("(" + count + " citas)");
+            view.getApptCountLabel().setText("(" + count + " citas)");
         }
         if (count == 0) {
-            view.getWarningLabel().setText("No se encontraron citas registradas para el documento '" + doc + "'.");
+            view.getWarningLabel().setText("No se encontraron citas con los filtros seleccionados.");
         }
     }
 
-    // Reporte 3: Ingresos mensuales consolidados por servicio adicional
+    // Reporte 2: Ingresos mensuales consolidados por servicio adicional
     private void generateMonthlyIncomeReport() {
         DefaultTableModel model = view.getMonthlyIncomeTableModel();
         model.setRowCount(0);
 
         int month = view.getMonthCombo().getSelectedIndex() + 1;
-        Integer yearObj = (Integer) view.getYearCombo().getSelectedItem();
-        int year = 2026;
-        if (yearObj != null) {
-            year = yearObj.intValue();
-        }
+        int year = getSelectedYear();
 
         List<AppointmentServiceCharge> allCharges = serviceDAO.findAllCharges();
         Map<String, Integer> qtyByService = new LinkedHashMap<String, Integer>();
         Map<String, BigDecimal> unitByService = new LinkedHashMap<String, BigDecimal>();
         Map<String, BigDecimal> totalByService = new LinkedHashMap<String, BigDecimal>();
         Map<String, String> catByService = new LinkedHashMap<String, String>();
+
+        Map<Integer, String> serviceCategoryMap = new HashMap<Integer, String>();
+        List<AdditionalService> catalogServices = serviceDAO.findAllServices();
+        for (int i = 0; i < catalogServices.size(); i++) {
+            AdditionalService srv = catalogServices.get(i);
+            String cat = "General";
+            if (srv.getCategory() != null && !srv.getCategory().trim().isEmpty()) {
+                cat = srv.getCategory().trim();
+            }
+            serviceCategoryMap.put(Integer.valueOf(srv.getId()), cat);
+        }
 
         for (int i = 0; i < allCharges.size(); i++) {
             AppointmentServiceCharge c = allCharges.get(i);
@@ -310,29 +253,28 @@ public class ReportsController {
             String name = c.getServiceName();
             int prevQty = 0;
             if (qtyByService.containsKey(name)) {
-                prevQty = qtyByService.get(name);
+                prevQty = qtyByService.get(name).intValue();
             }
-            qtyByService.put(name, prevQty + c.getQuantity());
+            qtyByService.put(name, Integer.valueOf(prevQty + c.getQuantity()));
 
             BigDecimal prevTotal = BigDecimal.ZERO;
             if (totalByService.containsKey(name)) {
                 prevTotal = totalByService.get(name);
             }
-            totalByService.put(name, prevTotal.add(c.getSubtotal()));
-            unitByService.put(name, c.getUnitCost());
+            totalByService.put(name, prevTotal.add(safeAmount(c.getSubtotal())));
+            unitByService.put(name, safeAmount(c.getUnitCost()));
 
-            AdditionalService srv = serviceDAO.findServiceById(c.getServiceId());
-            if (srv != null && srv.getCategory() != null) {
-                catByService.put(name, srv.getCategory());
-            } else {
-                catByService.put(name, "General");
+            String cat = "General";
+            if (serviceCategoryMap.containsKey(Integer.valueOf(c.getServiceId()))) {
+                cat = serviceCategoryMap.get(Integer.valueOf(c.getServiceId()));
             }
+            catByService.put(name, cat);
         }
 
         BigDecimal grandTotal = BigDecimal.ZERO;
         for (Map.Entry<String, Integer> entry : qtyByService.entrySet()) {
             String name = entry.getKey();
-            int qty = entry.getValue();
+            int qty = entry.getValue().intValue();
             BigDecimal unit = unitByService.get(name);
             BigDecimal total = totalByService.get(name);
             String category = catByService.get(name);
@@ -360,111 +302,12 @@ public class ReportsController {
         }
     }
 
-    // Reporte 4: Ocupación médica, demanda de servicios y tasa de cancelaciones
-    private void generateStatsReport() {
-        DefaultTableModel occModel = view.getOccupancyTableModel();
-        occModel.setRowCount(0);
-
-        // El porcentaje de ocupación lo calcula el DAO (nombre del médico -> porcentaje)
-        Map<String, Double> occupancyByDoctor = reportDAO.getDoctorOccupancyReport();
-        List<Doctor> doctors = doctorDAO.findAll();
-        double sumOccupancy = 0.0;
-
-        for (Map.Entry<String, Double> entry : occupancyByDoctor.entrySet()) {
-            String doctorName = entry.getKey();
-            double pct = entry.getValue().doubleValue();
-
-            // La especialidad se toma del catálogo de médicos
-            String specialty = "-";
-            for (int i = 0; i < doctors.size(); i++) {
-                Doctor doc = doctors.get(i);
-                if (doctorName.equals(doc.getName()) && doc.getSpecialtyName() != null) {
-                    specialty = doc.getSpecialtyName();
-                    break;
-                }
-            }
-
-            sumOccupancy = sumOccupancy + pct;
-            occModel.addRow(new Object[]{
-                doctorName,
-                specialty,
-                PCT_FMT.format(pct) + "%"
-            });
-        }
-
-        double avgOccupancy = 0.0;
-        if (!occupancyByDoctor.isEmpty()) {
-            avgOccupancy = sumOccupancy / occupancyByDoctor.size();
-        }
-        view.getAvgOccupancyKpiLabel().setText(PCT_FMT.format(avgOccupancy) + "%");
-
-        // Tasa de cancelación (evitando división por cero)
-        List<Appointment> allAppointments = appointmentDAO.findAll();
-        int totalAppts = allAppointments.size();
-        double cancelRate = 0.0;
-        if (totalAppts > 0) {
-            cancelRate = reportDAO.getCancellationRate();
-        }
-        view.getCancellationRateKpiLabel().setText(PCT_FMT.format(cancelRate) + "%");
-
-        // Ranking de servicios más solicitados (ordenamiento clásico descendente)
-        List<AppointmentServiceCharge> allCharges = serviceDAO.findAllCharges();
-        Map<String, Integer> qtyMap = new LinkedHashMap<String, Integer>();
-        Map<String, BigDecimal> incomeMap = new LinkedHashMap<String, BigDecimal>();
-
-        for (int i = 0; i < allCharges.size(); i++) {
-            AppointmentServiceCharge c = allCharges.get(i);
-            String name = c.getServiceName();
-            int prevQty = 0;
-            if (qtyMap.containsKey(name)) {
-                prevQty = qtyMap.get(name);
-            }
-            qtyMap.put(name, prevQty + c.getQuantity());
-
-            BigDecimal prevInc = BigDecimal.ZERO;
-            if (incomeMap.containsKey(name)) {
-                prevInc = incomeMap.get(name);
-            }
-            incomeMap.put(name, prevInc.add(c.getSubtotal()));
-        }
-
-        List<String> names = new ArrayList<String>(qtyMap.keySet());
-        for (int i = 0; i < names.size() - 1; i++) {
-            for (int j = i + 1; j < names.size(); j++) {
-                int qtyI = qtyMap.get(names.get(i));
-                int qtyJ = qtyMap.get(names.get(j));
-                if (qtyJ > qtyI) {
-                    String temp = names.get(i);
-                    names.set(i, names.get(j));
-                    names.set(j, temp);
-                }
-            }
-        }
-
-        DefaultTableModel rankModel = view.getServiceRankingTableModel();
-        rankModel.setRowCount(0);
-        for (int i = 0; i < names.size(); i++) {
-            String name = names.get(i);
-            rankModel.addRow(new Object[]{
-                i + 1,
-                name,
-                qtyMap.get(name),
-                UiStyleHelper.formatCurrency(incomeMap.get(name))
-            });
-        }
-
-        if (!names.isEmpty()) {
-            view.getTopServiceKpiLabel().setText(names.get(0));
-        } else {
-            view.getTopServiceKpiLabel().setText("Sin registros");
-        }
-    }
-
-    // Reporte 5: Cartera y deudas pendientes ordenadas por saldo descendente
+    // Reporte 3: Cartera y deudas pendientes (buscable por cédula opcional)
     private void generateDebtsReport() {
         DefaultTableModel model = view.getDebtsTableModel();
         model.setRowCount(0);
 
+        String docFilter = view.getPatientDocField().getText().trim().toLowerCase();
         List<Invoice> pending = invoiceDAO.findPendingDebts();
         List<Patient> patients = patientDAO.findAll();
         Map<Integer, String> categoryByPatient = new HashMap<Integer, String>();
@@ -477,24 +320,37 @@ public class ReportsController {
             }
         }
 
-        // Ordenamiento clásico descendente por saldo pendiente
-        List<Invoice> sorted = new ArrayList<Invoice>(pending);
-        for (int i = 0; i < sorted.size() - 1; i++) {
-            for (int j = i + 1; j < sorted.size(); j++) {
-                BigDecimal balI = safeAmount(sorted.get(i).getPendingBalance());
-                BigDecimal balJ = safeAmount(sorted.get(j).getPendingBalance());
+        List<Invoice> filtered = new ArrayList<Invoice>();
+        for (int i = 0; i < pending.size(); i++) {
+            Invoice inv = pending.get(i);
+            if (!docFilter.isEmpty()) {
+                String docText = "";
+                if (inv.getPatientDocument() != null) {
+                    docText = inv.getPatientDocument().toLowerCase();
+                }
+                if (!docText.contains(docFilter)) {
+                    continue;
+                }
+            }
+            filtered.add(inv);
+        }
+
+        for (int i = 0; i < filtered.size() - 1; i++) {
+            for (int j = i + 1; j < filtered.size(); j++) {
+                BigDecimal balI = safeAmount(filtered.get(i).getPendingBalance());
+                BigDecimal balJ = safeAmount(filtered.get(j).getPendingBalance());
                 if (balJ.compareTo(balI) > 0) {
-                    Invoice temp = sorted.get(i);
-                    sorted.set(i, sorted.get(j));
-                    sorted.set(j, temp);
+                    Invoice temp = filtered.get(i);
+                    filtered.set(i, filtered.get(j));
+                    filtered.set(j, temp);
                 }
             }
         }
 
         BigDecimal totalDebt = BigDecimal.ZERO;
         Set<Integer> debtorIds = new HashSet<Integer>();
-        for (int i = 0; i < sorted.size(); i++) {
-            Invoice inv = sorted.get(i);
+        for (int i = 0; i < filtered.size(); i++) {
+            Invoice inv = filtered.get(i);
             BigDecimal balance = safeAmount(inv.getPendingBalance());
             totalDebt = totalDebt.add(balance);
             debtorIds.add(Integer.valueOf(inv.getPatientId()));
@@ -522,14 +378,18 @@ public class ReportsController {
 
         view.getTotalDebtKpiLabel().setText(UiStyleHelper.formatCurrency(totalDebt));
         view.getDebtorsCountKpiLabel().setText(String.valueOf(debtorIds.size()));
-        view.getPendingInvoicesKpiLabel().setText(String.valueOf(sorted.size()));
+        view.getPendingInvoicesKpiLabel().setText(String.valueOf(filtered.size()));
 
-        if (sorted.isEmpty()) {
-            view.getWarningLabel().setText("No existen facturas con saldo pendiente actualmente.");
+        if (filtered.isEmpty()) {
+            if (!docFilter.isEmpty()) {
+                view.getWarningLabel().setText("No se encontraron deudas pendientes para la cédula ingresada.");
+            } else {
+                view.getWarningLabel().setText("No existen facturas con saldo pendiente actualmente.");
+            }
         }
     }
 
-    // Reporte 6: Facturación y recaudos mensuales por método de pago y categoría
+    // Reporte 4: Facturación y recaudos mensuales por método de pago y categoría
     private void generateRevenueReport() {
         DefaultTableModel methodModel = view.getPaymentMethodTableModel();
         DefaultTableModel catModel = view.getCategoryRevenueTableModel();
@@ -537,11 +397,7 @@ public class ReportsController {
         catModel.setRowCount(0);
 
         int month = view.getMonthCombo().getSelectedIndex() + 1;
-        Integer yearObj = (Integer) view.getYearCombo().getSelectedItem();
-        int year = 2026;
-        if (yearObj != null) {
-            year = yearObj.intValue();
-        }
+        int year = getSelectedYear();
 
         List<Invoice> invoices = invoiceDAO.findAll();
         List<Patient> patients = patientDAO.findAll();
@@ -640,7 +496,6 @@ public class ReportsController {
             }
         }
 
-        // Ordenar métodos por total recaudado descendente
         List<String> methods = new ArrayList<String>(payTotalByMethod.keySet());
         for (int i = 0; i < methods.size() - 1; i++) {
             for (int j = i + 1; j < methods.size(); j++) {
@@ -687,25 +542,25 @@ public class ReportsController {
         }
     }
 
-    // Reporte 7: Demanda por especialidad y productividad por médico
+    // Reporte 5: Demanda por especialidad, productividad médica, ranking de servicios y cancelaciones
     private void generateSpecialtyDemandReport() {
         DefaultTableModel specModel = view.getSpecialtySummaryTableModel();
         DefaultTableModel docModel = view.getDoctorProductivityTableModel();
+        DefaultTableModel rankModel = view.getServiceRankingTableModel();
         specModel.setRowCount(0);
         docModel.setRowCount(0);
+        rankModel.setRowCount(0);
+
+        int month = view.getMonthCombo().getSelectedIndex() + 1;
+        int year = getSelectedYear();
 
         List<ClinicalSpecialty> specialties = catalogDAO.findAllSpecialties();
         List<Doctor> doctors = doctorDAO.findAll();
-        List<Appointment> appointments = appointmentDAO.findAll();
+        List<Appointment> allAppointments = appointmentDAO.findAll();
 
         Map<Integer, Integer> doctorCountBySpec = new HashMap<Integer, Integer>();
         for (int i = 0; i < doctors.size(); i++) {
-            int sid = doctors.get(i).getSpecialtyId();
-            int prev = 0;
-            if (doctorCountBySpec.containsKey(Integer.valueOf(sid))) {
-                prev = doctorCountBySpec.get(Integer.valueOf(sid)).intValue();
-            }
-            doctorCountBySpec.put(Integer.valueOf(sid), Integer.valueOf(prev + 1));
+            incrementMap(doctorCountBySpec, Integer.valueOf(doctors.get(i).getSpecialtyId()));
         }
 
         Map<Integer, Integer> specTotal = new HashMap<Integer, Integer>();
@@ -716,9 +571,17 @@ public class ReportsController {
         Map<Integer, Integer> docFinished = new HashMap<Integer, Integer>();
         Map<Integer, Integer> docActive = new HashMap<Integer, Integer>();
 
-        int globalFinished = 0;
-        for (int i = 0; i < appointments.size(); i++) {
-            Appointment a = appointments.get(i);
+        int monthTotalAppts = 0;
+        int monthCancelled = 0;
+        for (int i = 0; i < allAppointments.size(); i++) {
+            Appointment a = allAppointments.get(i);
+            if (a.getDate() == null) {
+                continue;
+            }
+            if (a.getDate().getYear() != year || a.getDate().getMonthValue() != month) {
+                continue;
+            }
+            monthTotalAppts = monthTotalAppts + 1;
             Integer specKey = Integer.valueOf(a.getSpecialtyId());
             Integer docKey = Integer.valueOf(a.getDoctorId());
 
@@ -728,16 +591,14 @@ public class ReportsController {
             if (a.getStatus() == AppointmentStatus.FINALIZADA) {
                 incrementMap(specFinished, specKey);
                 incrementMap(docFinished, docKey);
-                globalFinished = globalFinished + 1;
             } else if (a.getStatus() == AppointmentStatus.CANCELADA) {
                 incrementMap(specCancelled, specKey);
+                monthCancelled = monthCancelled + 1;
             } else {
                 incrementMap(docActive, docKey);
             }
         }
 
-        String topSpecialty = "Sin registros";
-        int maxSpecAppts = 0;
         for (int i = 0; i < specialties.size(); i++) {
             ClinicalSpecialty s = specialties.get(i);
             Integer key = Integer.valueOf(s.getId());
@@ -749,10 +610,6 @@ public class ReportsController {
             if (total > 0) {
                 cancelPct = (cancelled * 100.0) / total;
             }
-            if (total > maxSpecAppts) {
-                maxSpecAppts = total;
-                topSpecialty = s.getName();
-            }
             specModel.addRow(new Object[]{
                 s.getName(),
                 medCount,
@@ -763,7 +620,6 @@ public class ReportsController {
             });
         }
 
-        // Ordenar médicos por total de citas descendente
         List<Doctor> sortedDocs = new ArrayList<Doctor>(doctors);
         for (int i = 0; i < sortedDocs.size() - 1; i++) {
             for (int j = i + 1; j < sortedDocs.size(); j++) {
@@ -793,12 +649,72 @@ public class ReportsController {
             });
         }
 
-        view.getTotalApptsKpiLabel().setText(String.valueOf(appointments.size()));
-        view.getFinishedApptsKpiLabel().setText(String.valueOf(globalFinished));
-        view.getTopSpecialtyKpiLabel().setText(topSpecialty);
+        // Ranking de servicios adicionales del mes seleccionado
+        List<AppointmentServiceCharge> allCharges = serviceDAO.findAllCharges();
+        Map<String, Integer> qtyMap = new LinkedHashMap<String, Integer>();
+        Map<String, BigDecimal> incomeMap = new LinkedHashMap<String, BigDecimal>();
+
+        for (int i = 0; i < allCharges.size(); i++) {
+            AppointmentServiceCharge c = allCharges.get(i);
+            if (c.getChargedAt() == null) {
+                continue;
+            }
+            if (c.getChargedAt().getYear() != year || c.getChargedAt().getMonthValue() != month) {
+                continue;
+            }
+            String name = c.getServiceName();
+            int prevQty = 0;
+            if (qtyMap.containsKey(name)) {
+                prevQty = qtyMap.get(name).intValue();
+            }
+            qtyMap.put(name, Integer.valueOf(prevQty + c.getQuantity()));
+
+            BigDecimal prevInc = BigDecimal.ZERO;
+            if (incomeMap.containsKey(name)) {
+                prevInc = incomeMap.get(name);
+            }
+            incomeMap.put(name, prevInc.add(safeAmount(c.getSubtotal())));
+        }
+
+        List<String> srvNames = new ArrayList<String>(qtyMap.keySet());
+        for (int i = 0; i < srvNames.size() - 1; i++) {
+            for (int j = i + 1; j < srvNames.size(); j++) {
+                if (qtyMap.get(srvNames.get(j)).intValue() > qtyMap.get(srvNames.get(i)).intValue()) {
+                    String temp = srvNames.get(i);
+                    srvNames.set(i, srvNames.get(j));
+                    srvNames.set(j, temp);
+                }
+            }
+        }
+
+        for (int i = 0; i < srvNames.size(); i++) {
+            String name = srvNames.get(i);
+            rankModel.addRow(new Object[]{
+                i + 1,
+                name,
+                qtyMap.get(name),
+                UiStyleHelper.formatCurrency(incomeMap.get(name))
+            });
+        }
+
+        double cancelRate = 0.0;
+        if (monthTotalAppts > 0) {
+            cancelRate = (monthCancelled * 100.0) / monthTotalAppts;
+        }
+        view.getTotalApptsKpiLabel().setText(String.valueOf(monthTotalAppts));
+        view.getCancellationRateKpiLabel().setText(PCT_FMT.format(cancelRate) + "%");
+        if (!srvNames.isEmpty()) {
+            view.getTopServiceKpiLabel().setText(srvNames.get(0));
+        } else {
+            view.getTopServiceKpiLabel().setText("Sin registros");
+        }
+
+        if (monthTotalAppts == 0) {
+            view.getWarningLabel().setText("No se registraron citas en el mes seleccionado.");
+        }
     }
 
-    // Reporte 8: Ranking mensual de consumo de medicamentos recetados
+    // Reporte 6: Ranking mensual de consumo de medicamentos recetados
     private void generateMedicationsReport() {
         DefaultTableModel model = view.getMedicationsUsageTableModel();
         model.setRowCount(0);
@@ -808,11 +724,7 @@ public class ReportsController {
         }
 
         int month = view.getMonthCombo().getSelectedIndex() + 1;
-        Integer yearObj = (Integer) view.getYearCombo().getSelectedItem();
-        int year = 2026;
-        if (yearObj != null) {
-            year = yearObj.intValue();
-        }
+        int year = getSelectedYear();
 
         List<Appointment> appointments = appointmentDAO.findAll();
         Set<Integer> monthApptIds = new HashSet<Integer>();
@@ -909,6 +821,14 @@ public class ReportsController {
         if (medNames.isEmpty()) {
             view.getWarningLabel().setText("No se registraron medicamentos recetados en el mes seleccionado.");
         }
+    }
+
+    private int getSelectedYear() {
+        Integer yearObj = (Integer) view.getYearCombo().getSelectedItem();
+        if (yearObj != null) {
+            return yearObj.intValue();
+        }
+        return 2026;
     }
 
     private void incrementMap(Map<Integer, Integer> map, Integer key) {

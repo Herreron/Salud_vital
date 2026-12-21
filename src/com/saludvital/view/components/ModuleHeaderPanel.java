@@ -6,7 +6,10 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.swing.BorderFactory;
@@ -22,6 +25,7 @@ public class ModuleHeaderPanel extends JPanel {
     private final AvatarCircleLabel avatarLabel;
     private final JLabel userInfoLabel;
     private final JButton logoutButton;
+    private final JPanel userIdentity;
 
     public ModuleHeaderPanel(String userName, String roleLabel) {
         this.tabButtons = new LinkedHashMap<String, JButton>();
@@ -72,12 +76,17 @@ public class ModuleHeaderPanel extends JPanel {
         this.logoutButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         this.logoutButton.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
 
-        JPanel userIdentity = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        userIdentity.setOpaque(false);
-        userIdentity.add(this.avatarLabel);
-        userIdentity.add(this.userInfoLabel);
+        this.userIdentity = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        this.userIdentity.setOpaque(false);
+        this.userIdentity.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        this.userIdentity.setToolTipText("Mi perfil / Actualizar contraseña");
+        this.userIdentity.add(this.avatarLabel);
+        this.userIdentity.add(this.userInfoLabel);
 
-        userPill.add(userIdentity, BorderLayout.CENTER);
+        this.avatarLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        this.userInfoLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        userPill.add(this.userIdentity, BorderLayout.CENTER);
         userPill.add(this.logoutButton, BorderLayout.EAST);
 
         rightWrapper.add(userPill);
@@ -126,6 +135,21 @@ public class ModuleHeaderPanel extends JPanel {
 
     public void addLogoutListener(ActionListener listener) {
         logoutButton.addActionListener(listener);
+    }
+
+    public void addProfileListener(final ActionListener listener) {
+        MouseAdapter adapter = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (listener != null) {
+                    listener.actionPerformed(new ActionEvent(ModuleHeaderPanel.this,
+                            ActionEvent.ACTION_PERFORMED, "PROFILE"));
+                }
+            }
+        };
+        userIdentity.addMouseListener(adapter);
+        avatarLabel.addMouseListener(adapter);
+        userInfoLabel.addMouseListener(adapter);
     }
 
     private String buildUserDisplayText(String userName, String roleLabel) {

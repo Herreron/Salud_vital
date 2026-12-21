@@ -1,5 +1,6 @@
 package com.saludvital.view.panels;
 
+import com.saludvital.model.ClinicalSpecialty;
 import com.saludvital.model.ConsultationType;
 import com.saludvital.model.Employee;
 import com.saludvital.model.UserRole;
@@ -24,7 +25,6 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
@@ -60,14 +60,14 @@ public class AdminPanel extends JPanel {
     private JButton catalogEditButton;
     private JButton catalogDeleteButton;
     private JLabel catalogFormTitleLabel;
-    private JTextField catalogCodeField;
-    private JTextField catalogCategoryField;
+    private JComboBox<String> catalogCategoryCombo;
+    private JButton catalogNewCategoryButton;
     private JTextField catalogNameField;
     private JTextField catalogCostField;
     private JComboBox<ConsultationType> catalogDefaultTypeCombo;
     private JTextField catalogConcentrationField;
-    private JTextField catalogPresentationField;
-    private JTextField catalogRouteField;
+    private JComboBox<String> catalogPresentationCombo;
+    private JComboBox<String> catalogRouteCombo;
     private JPanel catalogServiceExtraPanel;
     private JPanel catalogSpecialtyExtraPanel;
     private JPanel catalogMedicationExtraPanel;
@@ -112,12 +112,16 @@ public class AdminPanel extends JPanel {
     private JComboBox<String> staffDocTypeCombo;
     private JTextField staffDocNumberField;
     private JTextField staffNameField;
-    private JTextField staffEmailField;
     private JTextField staffPhoneField;
-    private JTextField staffUsernameField;
-    private JPasswordField staffPasswordField;
+    private JTextField staffHireDateField;
+    private JButton staffHireDateButton;
+    private JLabel staffSeniorityLabel;
+    private JLabel staffCredentialsInfoLabel;
     private JComboBox<UserRole> staffRoleCombo;
+    private JPanel staffDoctorExtraPanel;
+    private JComboBox<ClinicalSpecialty> staffSpecialtyCombo;
     private JTextField staffLicenseField;
+    private JPanel staffReceptionExtraPanel;
     private JComboBox<String> staffShiftCombo;
     private JComboBox<Object> staffSupervisorCombo;
     private JCheckBox staffActiveCheck;
@@ -242,10 +246,20 @@ public class AdminPanel extends JPanel {
         catalogFormTitleLabel.setForeground(UiStyleHelper.PRIMARY_TEAL);
         catalogFormTitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        catalogCodeField = new JTextField();
-        UiStyleHelper.stylePillTextField(catalogCodeField, "Ej. LAB-008");
-        catalogCategoryField = new JTextField();
-        UiStyleHelper.stylePillTextField(catalogCategoryField, "Ej. Laboratorio");
+        catalogCategoryCombo = new JComboBox<String>();
+        UiStyleHelper.stylePillComboBox(catalogCategoryCombo);
+        catalogNewCategoryButton = new JButton("Nueva");
+        UiStyleHelper.styleSecondaryButton(catalogNewCategoryButton);
+        catalogNewCategoryButton.setPreferredSize(new Dimension(88, 36));
+        catalogNewCategoryButton.setToolTipText("Crear una nueva categoría de servicio");
+
+        JPanel categoryRow = new JPanel(new BorderLayout(6, 0));
+        categoryRow.setOpaque(false);
+        categoryRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        categoryRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        categoryRow.add(catalogCategoryCombo, BorderLayout.CENTER);
+        categoryRow.add(catalogNewCategoryButton, BorderLayout.EAST);
+
         catalogNameField = new JTextField();
         UiStyleHelper.stylePillTextField(catalogNameField, "Nombre del registro");
         catalogCostField = new JTextField();
@@ -256,17 +270,27 @@ public class AdminPanel extends JPanel {
 
         catalogConcentrationField = new JTextField();
         UiStyleHelper.stylePillTextField(catalogConcentrationField, "Ej. 400 mg");
-        catalogPresentationField = new JTextField();
-        UiStyleHelper.stylePillTextField(catalogPresentationField, "Ej. Tableta, Cápsula, Jarabe");
-        catalogRouteField = new JTextField();
-        UiStyleHelper.stylePillTextField(catalogRouteField, "Ej. Oral, Tópica, IM");
+        catalogPresentationCombo = new JComboBox<String>(new String[]{
+            "Tableta", "Cápsula", "Jarabe", "Suspensión", "Ampolla",
+            "Inhalador", "Crema / Pomada", "Gotas", "Sobres"
+        });
+        UiStyleHelper.stylePillComboBox(catalogPresentationCombo);
+        catalogRouteCombo = new JComboBox<String>(new String[]{
+            "Oral", "Intramuscular", "Intravenosa", "Subcutánea", "Tópica",
+            "Inhalatoria", "Oftálmica", "Ótica", "Sublingual"
+        });
+        UiStyleHelper.stylePillComboBox(catalogRouteCombo);
 
         catalogServiceExtraPanel = new JPanel();
         catalogServiceExtraPanel.setLayout(new BoxLayout(catalogServiceExtraPanel, BoxLayout.Y_AXIS));
         catalogServiceExtraPanel.setOpaque(false);
         catalogServiceExtraPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        addStackedField(catalogServiceExtraPanel, "Código (servicio)", catalogCodeField);
-        addStackedField(catalogServiceExtraPanel, "Categoría (servicio)", catalogCategoryField);
+        JLabel catLbl = createFieldLabel("Categoría (servicio) *");
+        catLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+        catalogServiceExtraPanel.add(catLbl);
+        catalogServiceExtraPanel.add(Box.createVerticalStrut(3));
+        catalogServiceExtraPanel.add(categoryRow);
+        catalogServiceExtraPanel.add(Box.createVerticalStrut(8));
 
         catalogSpecialtyExtraPanel = new JPanel();
         catalogSpecialtyExtraPanel.setLayout(new BoxLayout(catalogSpecialtyExtraPanel, BoxLayout.Y_AXIS));
@@ -279,8 +303,8 @@ public class AdminPanel extends JPanel {
         catalogMedicationExtraPanel.setOpaque(false);
         catalogMedicationExtraPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         addStackedField(catalogMedicationExtraPanel, "Concentración *", catalogConcentrationField);
-        addStackedField(catalogMedicationExtraPanel, "Presentación *", catalogPresentationField);
-        addStackedField(catalogMedicationExtraPanel, "Vía de administración *", catalogRouteField);
+        addStackedField(catalogMedicationExtraPanel, "Presentación *", catalogPresentationCombo);
+        addStackedField(catalogMedicationExtraPanel, "Vía de administración *", catalogRouteCombo);
 
         catalogDescriptionArea = new JTextArea(3, 25);
         catalogDescriptionArea.setFont(ResourceManager.getRegularFont(14f));
@@ -613,7 +637,7 @@ public class AdminPanel extends JPanel {
         title.setForeground(UiStyleHelper.TEXT_DARK);
 
         staffTableModel = createReadOnlyModel(
-                new String[]{"Documento", "Nombre", "Usuario", "Rol", "Supervisor", "Detalle", "Estado"});
+                new String[]{"Documento", "Nombre", "Usuario", "Rol", "Antigüedad", "Supervisor", "Detalle", "Estado"});
         staffTable = new JTable(staffTableModel);
         UiStyleHelper.styleCleanTable(staffTable);
         staffTable.setRowHeight(38);
@@ -653,14 +677,28 @@ public class AdminPanel extends JPanel {
         UiStyleHelper.stylePillTextField(staffDocNumberField, "Número doc.");
         staffNameField = new JTextField();
         UiStyleHelper.stylePillTextField(staffNameField, "Nombre completo");
-        staffEmailField = new JTextField();
-        UiStyleHelper.stylePillTextField(staffEmailField, "correo@saludvital.com");
         staffPhoneField = new JTextField();
         UiStyleHelper.stylePillTextField(staffPhoneField, "Teléfono");
-        staffUsernameField = new JTextField();
-        UiStyleHelper.stylePillTextField(staffUsernameField, "usuario");
-        staffPasswordField = new JPasswordField();
-        UiStyleHelper.stylePillTextField(staffPasswordField, "Contraseña");
+
+        staffHireDateField = new JTextField();
+        UiStyleHelper.stylePillTextField(staffHireDateField, "dd/MM/yyyy");
+        staffHireDateButton = new JButton(ResourceManager.loadIcon("calendario.png", 18, 18));
+        UiStyleHelper.styleSecondaryButton(staffHireDateButton);
+        staffHireDateButton.setPreferredSize(new Dimension(42, 36));
+        staffHireDateButton.setMargin(new Insets(0, 0, 0, 0));
+        JPanel hireDateRow = new JPanel(new BorderLayout(4, 0));
+        hireDateRow.setOpaque(false);
+        hireDateRow.add(staffHireDateField, BorderLayout.CENTER);
+        hireDateRow.add(staffHireDateButton, BorderLayout.EAST);
+
+        staffSeniorityLabel = new JLabel("Antigüedad: 0 años");
+        staffSeniorityLabel.setFont(ResourceManager.getBoldFont(12f));
+        staffSeniorityLabel.setForeground(UiStyleHelper.PRIMARY_TEAL_HOVER);
+
+        staffCredentialsInfoLabel = new JLabel(
+                "<html>Usuario, correo y clave inicial (cédula) se generan automáticamente.</html>");
+        staffCredentialsInfoLabel.setFont(ResourceManager.getRegularFont(12f));
+        staffCredentialsInfoLabel.setForeground(UiStyleHelper.TEXT_MUTED);
 
         staffRoleCombo = new JComboBox<UserRole>(new UserRole[]{
             UserRole.ADMINISTRATOR,
@@ -670,10 +708,30 @@ public class AdminPanel extends JPanel {
         });
         UiStyleHelper.stylePillComboBox(staffRoleCombo);
 
+        staffSpecialtyCombo = new JComboBox<ClinicalSpecialty>();
+        UiStyleHelper.stylePillComboBox(staffSpecialtyCombo);
         staffLicenseField = new JTextField();
         UiStyleHelper.stylePillTextField(staffLicenseField, "Ej. RM-10421");
+
+        staffDoctorExtraPanel = new JPanel(new GridBagLayout());
+        staffDoctorExtraPanel.setOpaque(false);
+        GridBagConstraints dgbc = new GridBagConstraints();
+        dgbc.insets = new Insets(2, 0, 2, 6);
+        dgbc.fill = GridBagConstraints.HORIZONTAL;
+        dgbc.anchor = GridBagConstraints.WEST;
+        addGridField(staffDoctorExtraPanel, dgbc, 0, 0, "Especialidad (Médico) *", staffSpecialtyCombo, 0.55);
+        dgbc.insets = new Insets(2, 6, 2, 0);
+        addGridField(staffDoctorExtraPanel, dgbc, 1, 0, "Tarjeta prof. (Médico)", staffLicenseField, 0.45);
+
         staffShiftCombo = new JComboBox<String>(new String[]{"Mañana", "Tarde", "Completo"});
         UiStyleHelper.stylePillComboBox(staffShiftCombo);
+        staffReceptionExtraPanel = new JPanel(new GridBagLayout());
+        staffReceptionExtraPanel.setOpaque(false);
+        GridBagConstraints rgbc = new GridBagConstraints();
+        rgbc.insets = new Insets(2, 0, 2, 0);
+        rgbc.fill = GridBagConstraints.HORIZONTAL;
+        rgbc.anchor = GridBagConstraints.WEST;
+        addGridField(staffReceptionExtraPanel, rgbc, 0, 0, "Turno (Recepción)", staffShiftCombo, 1.0);
 
         staffSupervisorCombo = new JComboBox<Object>();
         staffSupervisorCombo.addItem(NO_SUPERVISOR_OPTION);
@@ -692,18 +750,30 @@ public class AdminPanel extends JPanel {
         fgbc.gridwidth = 2;
         addGridField(formCard, fgbc, 0, 2, "Nombre completo *", staffNameField, 1.0);
         fgbc.gridwidth = 1;
-        addGridField(formCard, fgbc, 0, 4, "Correo", staffEmailField, 0.55);
-        addGridField(formCard, fgbc, 1, 4, "Teléfono", staffPhoneField, 0.45);
-        addGridField(formCard, fgbc, 0, 6, "Usuario *", staffUsernameField, 0.50);
-        addGridField(formCard, fgbc, 1, 6, "Contraseña *", staffPasswordField, 0.50);
-        addGridField(formCard, fgbc, 0, 8, "Rol *", staffRoleCombo, 0.50);
-        addGridField(formCard, fgbc, 1, 8, "Supervisor", staffSupervisorCombo, 0.50);
-        addGridField(formCard, fgbc, 0, 10, "Tarjeta prof. (Médico)", staffLicenseField, 0.50);
-        addGridField(formCard, fgbc, 1, 10, "Turno (Recepción)", staffShiftCombo, 0.50);
+        addGridField(formCard, fgbc, 0, 4, "Teléfono", staffPhoneField, 0.45);
+        addGridField(formCard, fgbc, 1, 4, "Fecha ingreso *", hireDateRow, 0.55);
 
         fgbc.gridx = 0;
-        fgbc.gridy = 12;
+        fgbc.gridy = 6;
         fgbc.gridwidth = 2;
+        formCard.add(staffSeniorityLabel, fgbc);
+
+        fgbc.gridwidth = 1;
+        addGridField(formCard, fgbc, 0, 7, "Rol *", staffRoleCombo, 0.48);
+        addGridField(formCard, fgbc, 1, 7, "Supervisor", staffSupervisorCombo, 0.52);
+
+        fgbc.gridx = 0;
+        fgbc.gridy = 9;
+        fgbc.gridwidth = 2;
+        formCard.add(staffDoctorExtraPanel, fgbc);
+
+        fgbc.gridy = 10;
+        formCard.add(staffReceptionExtraPanel, fgbc);
+
+        fgbc.gridy = 11;
+        formCard.add(staffCredentialsInfoLabel, fgbc);
+
+        fgbc.gridy = 12;
         formCard.add(staffActiveCheck, fgbc);
 
         fgbc.gridy = 13;
@@ -879,6 +949,32 @@ public class AdminPanel extends JPanel {
         }
     }
 
+    public void loadServiceCategories(List<String> categories, String selectedCategory) {
+        catalogCategoryCombo.removeAllItems();
+        if (categories != null) {
+            for (int i = 0; i < categories.size(); i++) {
+                catalogCategoryCombo.addItem(categories.get(i));
+            }
+        }
+        if (selectedCategory != null && !selectedCategory.trim().isEmpty()) {
+            catalogCategoryCombo.setSelectedItem(selectedCategory);
+        } else if (catalogCategoryCombo.getItemCount() > 0) {
+            catalogCategoryCombo.setSelectedIndex(0);
+        }
+    }
+
+    public void loadSpecialtiesIntoStaffCombo(List<ClinicalSpecialty> specialties) {
+        staffSpecialtyCombo.removeAllItems();
+        if (specialties != null) {
+            for (int i = 0; i < specialties.size(); i++) {
+                ClinicalSpecialty spec = specialties.get(i);
+                if (spec.isActive()) {
+                    staffSpecialtyCombo.addItem(spec);
+                }
+            }
+        }
+    }
+
     public void loadSupervisorsIntoCombo(List<Employee> employees, Integer excludeEmployeeId) {
         staffSupervisorCombo.removeAllItems();
         staffSupervisorCombo.addItem(NO_SUPERVISOR_OPTION);
@@ -917,12 +1013,12 @@ public class AdminPanel extends JPanel {
         return catalogFormTitleLabel;
     }
 
-    public JTextField getCatalogCodeField() {
-        return catalogCodeField;
+    public JComboBox<String> getCatalogCategoryCombo() {
+        return catalogCategoryCombo;
     }
 
-    public JTextField getCatalogCategoryField() {
-        return catalogCategoryField;
+    public JButton getCatalogNewCategoryButton() {
+        return catalogNewCategoryButton;
     }
 
     public JTextField getCatalogNameField() {
@@ -941,12 +1037,12 @@ public class AdminPanel extends JPanel {
         return catalogConcentrationField;
     }
 
-    public JTextField getCatalogPresentationField() {
-        return catalogPresentationField;
+    public JComboBox<String> getCatalogPresentationCombo() {
+        return catalogPresentationCombo;
     }
 
-    public JTextField getCatalogRouteField() {
-        return catalogRouteField;
+    public JComboBox<String> getCatalogRouteCombo() {
+        return catalogRouteCombo;
     }
 
     public JPanel getCatalogServiceExtraPanel() {
@@ -1105,28 +1201,44 @@ public class AdminPanel extends JPanel {
         return staffNameField;
     }
 
-    public JTextField getStaffEmailField() {
-        return staffEmailField;
-    }
-
     public JTextField getStaffPhoneField() {
         return staffPhoneField;
     }
 
-    public JTextField getStaffUsernameField() {
-        return staffUsernameField;
+    public JTextField getStaffHireDateField() {
+        return staffHireDateField;
     }
 
-    public JPasswordField getStaffPasswordField() {
-        return staffPasswordField;
+    public JButton getStaffHireDateButton() {
+        return staffHireDateButton;
+    }
+
+    public JLabel getStaffSeniorityLabel() {
+        return staffSeniorityLabel;
+    }
+
+    public JLabel getStaffCredentialsInfoLabel() {
+        return staffCredentialsInfoLabel;
     }
 
     public JComboBox<UserRole> getStaffRoleCombo() {
         return staffRoleCombo;
     }
 
+    public JPanel getStaffDoctorExtraPanel() {
+        return staffDoctorExtraPanel;
+    }
+
+    public JComboBox<ClinicalSpecialty> getStaffSpecialtyCombo() {
+        return staffSpecialtyCombo;
+    }
+
     public JTextField getStaffLicenseField() {
         return staffLicenseField;
+    }
+
+    public JPanel getStaffReceptionExtraPanel() {
+        return staffReceptionExtraPanel;
     }
 
     public JComboBox<String> getStaffShiftCombo() {

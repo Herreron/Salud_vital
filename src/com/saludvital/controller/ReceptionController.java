@@ -180,6 +180,9 @@ public class ReceptionController {
         view.getWalkInTableModel().setRowCount(0);
         view.getArrivalMessageLabel().setText(" ");
         view.getWalkInMessageLabel().setText(" ");
+        view.getHistoryTableModel().setRowCount(0);
+        view.getHistoryCountLabel().setText("(0 citas)");
+        view.getHistoryMessageLabel().setText(" ");
         refreshCatalogs();
         view.showModuleTab(ReceptionPanel.TAB_CLINICAL);
     }
@@ -521,6 +524,35 @@ public class ReceptionController {
                 }
             }
         });
+
+        view.getHistoryFilterButton().addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                loadPatientHistoryAppointments();
+            }
+        });
+
+        view.getHistorySpecialtyCombo().addItemListener(new ItemListener() {
+            @Override
+            public void itemStateChanged(ItemEvent e) {
+                if (e.getStateChange() == ItemEvent.SELECTED && !suppressingFilterEvents
+                        && currentPatient != null
+                        && ReceptionPanel.REASON_HISTORY.equals(view.getSelectedReason())) {
+                    loadPatientHistoryAppointments();
+                }
+            }
+        });
+
+        view.getHistoryStatusCombo().addItemListener(new ItemListener() {
+            @Override
+            public void itemStateChanged(ItemEvent e) {
+                if (e.getStateChange() == ItemEvent.SELECTED && !suppressingFilterEvents
+                        && currentPatient != null
+                        && ReceptionPanel.REASON_HISTORY.equals(view.getSelectedReason())) {
+                    loadPatientHistoryAppointments();
+                }
+            }
+        });
     }
 
     // --- Gestión de pacientes ---
@@ -633,9 +665,87 @@ public class ReceptionController {
         } else if (reason.equals(ReceptionPanel.REASON_ARRIVAL)) {
             view.showWorkflowCard(ReceptionPanel.CARD_ARRIVAL);
             loadArrivalTodayAppointments();
+        } else if (reason.equals(ReceptionPanel.REASON_HISTORY)) {
+            view.showWorkflowCard(ReceptionPanel.CARD_HISTORY);
+            loadPatientHistoryAppointments();
         } else {
             view.showWorkflowCard(ReceptionPanel.CARD_URGENCY);
             loadUrgencyAvailableSlots();
+        }
+    }
+
+    // --- Carta HISTORY (historial rápido de citas del paciente) ---
+
+    private void loadPatientHistoryAppointments() {
+        DefaultTableModel model = view.getHistoryTableModel();
+        model.setRowCount(0);
+        view.getHistoryMessageLabel().setText(" ");
+        if (currentPatient == null) {
+            view.getHistoryCountLabel().setText("(0 citas)");
+            return;
+        }
+
+        Object specObj = view.getHistorySpecialtyCombo().getSelectedItem();
+        Integer filterSpecId = null;
+        if (specObj instanceof ClinicalSpecialty) {
+            filterSpecId = Integer.valueOf(((ClinicalSpecialty) specObj).getId());
+        }
+        String statusFilter = (String) view.getHistoryStatusCombo().getSelectedItem();
+
+        List<Appointment> all = appointmentDAO.findByPatient(currentPatient.getId());
+        Collections.sort(all, new Comparator<Appointment>() {
+            @Override
+            public int compare(Appointment a1, Appointment a2) {
+                if (a1.getDate() != null && a2.getDate() != null) {
+                    int dateCmp = a2.getDate().compareTo(a1.getDate());
+                    if (dateCmp != 0) {
+                        return dateCmp;
+                    }
+                }
+                if (a1.getStartTime() != null && a2.getStartTime() != null) {
+                    return a2.getStartTime().compareTo(a1.getStartTime());
+                }
+                return 0;
+            }
+        });
+
+        int count = 0;
+        for (int i = 0; i < all.size(); i++) {
+            Appointment a = all.get(i);
+            if (filterSpecId != null && a.getSpecialtyId() != filterSpecId.intValue()) {
+                continue;
+            }
+            if (statusFilter != null && !ReceptionPanel.ALL_OPTION.equals(statusFilter)) {
+                if (!a.getStatus().getDisplayName().equalsIgnoreCase(statusFilter)) {
+                    continue;
+                }
+            }
+            String dateStr = "-";
+            if (a.getDate() != null) {
+                dateStr = a.getDate().format(DATE_FMT);
+            }
+            String timeStr = "-";
+            if (a.getStartTime() != null) {
+                timeStr = a.getStartTime().format(TIME_FMT);
+            }
+            model.addRow(new Object[]{
+                dateStr,
+                timeStr,
+                a.getSpecialtyName(),
+                a.getConsultationTypeName(),
+                a.getDoctorName(),
+                a.getStatus().getDisplayName()
+            });
+            count = count + 1;
+        }
+
+        if (count == 1) {
+            view.getHistoryCountLabel().setText("(1 cita)");
+        } else {
+            view.getHistoryCountLabel().setText("(" + count + " citas)");
+        }
+        if (count == 0) {
+            view.getHistoryMessageLabel().setText("No se encontraron citas para los filtros seleccionados.");
         }
     }
 
