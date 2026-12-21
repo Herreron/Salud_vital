@@ -202,7 +202,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                 invoice.setId(generatedId);
 
                 if (needsNumber) {
-                    String finalNumber = "FV-2026-" + generatedId;
+                    String finalNumber = generateUniqueInvoiceNumber(conn, issueDate.getYear(), generatedId);
                     invoice.setInvoiceNumber(finalNumber);
                     try (PreparedStatement psNum = conn.prepareStatement(
                             "UPDATE factura SET numero_factura = ? WHERE id = ?")) {
@@ -226,6 +226,24 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
             }
         } catch (SQLException e) {
             throw new RuntimeException("Error de conexión JDBC: " + e.getMessage(), e);
+        }
+    }
+
+    private String generateUniqueInvoiceNumber(Connection conn, int year, int startNum)
+            throws SQLException {
+        String checkSql = "SELECT COUNT(*) FROM factura WHERE numero_factura = ?";
+        int num = startNum;
+        while (true) {
+            String candidate = String.format("FV-%d-%04d", year, num);
+            try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
+                psCheck.setString(1, candidate);
+                try (ResultSet rsCheck = psCheck.executeQuery()) {
+                    if (rsCheck.next() && rsCheck.getInt(1) == 0) {
+                        return candidate;
+                    }
+                }
+            }
+            num = num + 1;
         }
     }
 

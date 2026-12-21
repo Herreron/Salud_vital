@@ -515,7 +515,9 @@ public class ReceptionPanel extends JPanel {
         schedSelectedLabel.setFont(ResourceManager.getBoldFont(14f));
         schedSelectedLabel.setForeground(UiStyleHelper.TEXT_DARK);
 
-        schedConfirmButton = new JButton("\u2713 Confirmar Cita");
+        schedConfirmButton = new JButton("Confirmar Cita");
+        schedConfirmButton.setIcon(new com.saludvital.view.components.CheckmarkIcon(Color.WHITE, 13));
+        schedConfirmButton.setIconTextGap(7);
         UiStyleHelper.stylePrimaryButton(schedConfirmButton);
         schedConfirmButton.setPreferredSize(new Dimension(175, 38));
         schedConfirmButton.setEnabled(false);
@@ -749,7 +751,9 @@ public class ReceptionPanel extends JPanel {
         reschNewSelectedLabel.setFont(ResourceManager.getBoldFont(14f));
         reschNewSelectedLabel.setForeground(UiStyleHelper.TEXT_DARK);
 
-        reschNewConfirmButton = new JButton("\u2713 Confirmar Cita");
+        reschNewConfirmButton = new JButton("Confirmar Cita");
+        reschNewConfirmButton.setIcon(new com.saludvital.view.components.CheckmarkIcon(Color.WHITE, 13));
+        reschNewConfirmButton.setIconTextGap(7);
         UiStyleHelper.stylePrimaryButton(reschNewConfirmButton);
         reschNewConfirmButton.setPreferredSize(new Dimension(175, 38));
         reschNewConfirmButton.setEnabled(false);

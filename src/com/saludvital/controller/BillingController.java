@@ -542,7 +542,7 @@ public class BillingController {
         for (int i = 0; i < displayedInvoices.size(); i++) {
             Invoice inv = displayedInvoices.get(i);
             if (i == chosenRow) {
-                model.setValueAt("\u2713 Elegido", i, 5);
+                model.setValueAt("Elegido", i, 5);
             } else if (inv.getStatus() == InvoiceStatus.PAGADA) {
                 model.setValueAt("DISABLED:Pagada", i, 5);
             } else if (inv.getStatus() == InvoiceStatus.ANULADA) {
@@ -638,71 +638,76 @@ public class BillingController {
 
         BigDecimal pending = activeInvoiceForPayment.getPendingBalance();
         boolean isPartial = view.isPartialPaymentSelected();
-        boolean isCash = BillingPanel.METHOD_CASH.equals(view.getSelectedPaymentMethod());
+        String method = view.getSelectedPaymentMethod();
+        boolean isCash = BillingPanel.METHOD_CASH.equals(method);
 
         view.getPartialAmountField().setEnabled(isPartial);
         view.getCashReceivedField().setEnabled(isCash);
-        view.getPayWarningLabel().setText(" ");
 
         BigDecimal amountToPay = pending;
         boolean valid = true;
+        String warningText = " ";
+        String abonaRestaText;
+        String changeValueText;
 
         if (isPartial) {
             String abonaText = view.getPartialAmountField().getText().trim();
             if (abonaText.isEmpty()) {
-                view.getRemainingBalanceLabel().setText("Resta: " + UiStyleHelper.formatCurrency(pending));
-                view.getPayWarningLabel().setText("Ingresa el monto a abonar para pago parcial.");
+                abonaRestaText = "Abona: $0   |   Resta: " + UiStyleHelper.formatCurrency(pending);
+                warningText = "Ingresa el monto a abonar para pago parcial.";
                 valid = false;
             } else {
                 BigDecimal abona = parseMoney(abonaText);
                 if (abona == null || abona.compareTo(BigDecimal.ZERO) <= 0) {
-                    view.getRemainingBalanceLabel().setText("Resta: -");
-                    view.getPayWarningLabel().setText("El abono debe ser un valor numérico mayor a 0.");
+                    abonaRestaText = "Abona: -   |   Resta: -";
+                    warningText = "El abono debe ser un valor numérico mayor a 0.";
                     valid = false;
                 } else if (abona.compareTo(pending) > 0) {
-                    view.getRemainingBalanceLabel().setText("Resta: -");
-                    view.getPayWarningLabel().setText("El abono no puede ser mayor al saldo pendiente ("
-                            + UiStyleHelper.formatCurrency(pending) + ").");
+                    abonaRestaText = "Abona: -   |   Resta: -";
+                    warningText = "El abono no puede ser mayor al saldo pendiente ("
+                            + UiStyleHelper.formatCurrency(pending) + ").";
                     valid = false;
                 } else {
                     amountToPay = abona;
                     BigDecimal resta = pending.subtract(abona);
-                    view.getRemainingBalanceLabel().setText("Resta: " + UiStyleHelper.formatCurrency(resta));
+                    abonaRestaText = "Abona: " + UiStyleHelper.formatCurrency(abona)
+                            + "   |   Resta: " + UiStyleHelper.formatCurrency(resta);
                 }
             }
         } else {
-            view.getRemainingBalanceLabel().setText("Resta: $0");
+            abonaRestaText = "Abona: " + UiStyleHelper.formatCurrency(pending) + "   |   Resta: $0";
         }
 
         if (isCash) {
             String cashText = view.getCashReceivedField().getText().trim();
             if (!valid) {
-                view.getChangeLabel().setText("Cambio: -");
+                changeValueText = "-";
             } else if (cashText.isEmpty()) {
-                view.getChangeLabel().setText("Cambio: $0");
-                view.getPayWarningLabel().setText("Ingresa el efectivo recibido para calcular el cambio.");
+                changeValueText = "$0";
+                warningText = "Ingresa el efectivo recibido para calcular el cambio.";
                 valid = false;
             } else {
                 BigDecimal cashReceived = parseMoney(cashText);
                 if (cashReceived == null || cashReceived.compareTo(BigDecimal.ZERO) < 0) {
-                    view.getChangeLabel().setText("Cambio: -");
-                    view.getPayWarningLabel().setText("El efectivo recibido debe ser un valor válido no negativo.");
+                    changeValueText = "-";
+                    warningText = "El efectivo recibido debe ser un valor válido no negativo.";
                     valid = false;
                 } else if (cashReceived.compareTo(amountToPay) < 0) {
-                    view.getChangeLabel().setText("Cambio: -");
-                    view.getPayWarningLabel().setText("El efectivo recibido es menor al monto a pagar ("
-                            + UiStyleHelper.formatCurrency(amountToPay) + ").");
+                    changeValueText = "-";
+                    warningText = "El efectivo recibido es menor al monto a pagar ("
+                            + UiStyleHelper.formatCurrency(amountToPay) + ").";
                     valid = false;
                 } else {
                     BigDecimal change = cashReceived.subtract(amountToPay);
-                    view.getChangeLabel().setText("Cambio: " + UiStyleHelper.formatCurrency(change));
+                    changeValueText = UiStyleHelper.formatCurrency(change);
                 }
             }
         } else {
-            view.getChangeLabel().setText("Cambio: N/A");
+            changeValueText = "N/A";
         }
 
-        view.getPayButton().setEnabled(valid);
+        view.updatePaymentUiState(amountToPay, pending, isPartial, isCash, method,
+                abonaRestaText, changeValueText, warningText, valid);
     }
 
     private void handleMarkPendingDebt() {

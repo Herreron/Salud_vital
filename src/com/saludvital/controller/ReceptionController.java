@@ -926,19 +926,26 @@ public class ReceptionController {
         appointment.setTotalConsultationCost(costs[2]);
         appointment.setNotes("Cita agendada desde recepción");
 
-        Appointment saved = appointmentDAO.save(appointment);
-        doctorDAO.markSlotAvailability(slot.getId(), false);
+        try {
+            Appointment saved = appointmentDAO.save(appointment);
+            doctorDAO.markSlotAvailability(slot.getId(), false);
 
-        JOptionPane.showMessageDialog(view,
-                "Cita confirmada (" + saved.getTurnNumber() + ")\n"
-                + "Paciente: " + saved.getPatientName() + "\n"
-                + "Fecha: " + saved.getDate().format(DATE_FMT) + " " + saved.getStartTime().format(TIME_FMT) + "\n"
-                + "Doctor: " + saved.getDoctorName() + "\n"
-                + "Total estimado: " + UiStyleHelper.formatCurrency(saved.getTotalConsultationCost()),
-                "Cita agendada",
-                JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(view,
+                    "Cita confirmada (" + saved.getTurnNumber() + ")\n"
+                    + "Paciente: " + saved.getPatientName() + "\n"
+                    + "Fecha: " + saved.getDate().format(DATE_FMT) + " " + saved.getStartTime().format(TIME_FMT) + "\n"
+                    + "Doctor: " + saved.getDoctorName() + "\n"
+                    + "Total estimado: " + UiStyleHelper.formatCurrency(saved.getTotalConsultationCost()),
+                    "Cita agendada",
+                    JOptionPane.INFORMATION_MESSAGE);
 
-        handleScheduleValidate();
+            handleScheduleValidate();
+        } catch (RuntimeException ex) {
+            JOptionPane.showMessageDialog(view,
+                    "No se pudo guardar la cita:\n" + ex.getMessage(),
+                    "Error al agendar cita",
+                    JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     // --- Carta RESCHEDULE_SELECT ---
@@ -1145,8 +1152,16 @@ public class ReceptionController {
         appointmentToReschedule.setStartTime(newSlot.getStartTime());
         appointmentToReschedule.setEndTime(newSlot.getEndTime());
         appointmentToReschedule.setNotes("Cita reagendada desde recepción");
-        appointmentDAO.update(appointmentToReschedule);
-        doctorDAO.markSlotAvailability(newSlot.getId(), false);
+        try {
+            appointmentDAO.update(appointmentToReschedule);
+            doctorDAO.markSlotAvailability(newSlot.getId(), false);
+        } catch (RuntimeException ex) {
+            JOptionPane.showMessageDialog(view,
+                    "No se pudo reagendar la cita:\n" + ex.getMessage(),
+                    "Error al reagendar cita",
+                    JOptionPane.ERROR_MESSAGE);
+            return;
+        }
 
         JOptionPane.showMessageDialog(view,
                 "Cita reagendada correctamente.\nNuevo horario: "
@@ -1401,13 +1416,20 @@ public class ReceptionController {
         urgencyAppt.setTotalConsultationCost(costs[2]);
         urgencyAppt.setNotes("Atención prioritaria por urgencia");
 
-        Appointment saved = appointmentDAO.save(urgencyAppt);
-        doctorDAO.markSlotAvailability(slot.getId(), false);
+        try {
+            Appointment saved = appointmentDAO.save(urgencyAppt);
+            doctorDAO.markSlotAvailability(slot.getId(), false);
 
-        loadUrgencyAvailableSlots();
-        view.getWalkInMessageLabel().setText(
-                "Turno de urgencia asignado (" + saved.getTurnNumber() + "): "
-                + saved.getPatientName() + " pasó a EN ESPERA con " + saved.getDoctorName() + ".");
+            loadUrgencyAvailableSlots();
+            view.getWalkInMessageLabel().setText(
+                    "Turno de urgencia asignado (" + saved.getTurnNumber() + "): "
+                    + saved.getPatientName() + " pasó a EN ESPERA con " + saved.getDoctorName() + ".");
+        } catch (RuntimeException ex) {
+            JOptionPane.showMessageDialog(view,
+                    "No se pudo asignar el turno de urgencia:\n" + ex.getMessage(),
+                    "Error en urgencia",
+                    JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     // --- Utilidades internas ---
@@ -1513,7 +1535,7 @@ public class ReceptionController {
                                              int selectedRow, int actionColumn) {
         for (int i = 0; i < model.getRowCount(); i++) {
             if (i == selectedRow) {
-                model.setValueAt("\u2713 Elegido", i, actionColumn);
+                model.setValueAt("Elegido", i, actionColumn);
             } else {
                 model.setValueAt("Elegir", i, actionColumn);
             }

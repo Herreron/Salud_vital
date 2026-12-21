@@ -11,11 +11,12 @@ import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.table.TableCellRenderer;
 
-// Renderizador de botones de acción dentro de JTable (Elegir / ✓ Elegido / Deshabilitado)
+// Renderizador de botones de acción dentro de JTable (Elegir / Elegido con check / Deshabilitado)
 public class ActionButtonRenderer implements TableCellRenderer {
 
     private final JPanel container;
     private final JButton button;
+    private final CheckmarkIcon chosenIcon;
 
     public ActionButtonRenderer() {
         this.container = new JPanel(new GridBagLayout());
@@ -23,6 +24,8 @@ public class ActionButtonRenderer implements TableCellRenderer {
         this.button.setFont(ResourceManager.getBoldFont(13f));
         this.button.setPreferredSize(new Dimension(122, 30));
         this.button.setFocusPainted(false);
+        this.button.setIconTextGap(6);
+        this.chosenIcon = new CheckmarkIcon(Color.WHITE, 12);
         this.container.add(this.button);
     }
 
@@ -38,7 +41,8 @@ public class ActionButtonRenderer implements TableCellRenderer {
         if (isChosenState(text)) {
             container.setBackground(UiStyleHelper.ROW_SELECTED_BG);
             button.setEnabled(true);
-            button.setText("\u2713 Elegido");
+            button.setIcon(chosenIcon);
+            button.setText("Elegido");
             button.setForeground(Color.WHITE);
             button.putClientProperty(FlatClientProperties.STYLE,
                     "arc: 999;"
@@ -54,6 +58,7 @@ public class ActionButtonRenderer implements TableCellRenderer {
                 container.setBackground(Color.WHITE);
             }
             button.setEnabled(false);
+            button.setIcon(null);
             String label = text;
             if (text.startsWith("DISABLED:")) {
                 label = text.substring("DISABLED:".length());
@@ -76,6 +81,7 @@ public class ActionButtonRenderer implements TableCellRenderer {
                 container.setBackground(Color.WHITE);
             }
             button.setEnabled(true);
+            button.setIcon(null);
             button.setText(text);
             button.setForeground(UiStyleHelper.PRIMARY_TEAL);
             button.putClientProperty(FlatClientProperties.STYLE,
@@ -94,7 +100,7 @@ public class ActionButtonRenderer implements TableCellRenderer {
         if (text == null) {
             return false;
         }
-        return text.equals("Elegido") || text.equals("\u2713 Elegido");
+        return text.trim().equals("Elegido");
     }
 
     public static boolean isDisabledState(String text) {

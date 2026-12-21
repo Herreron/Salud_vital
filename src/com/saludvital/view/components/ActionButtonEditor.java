@@ -20,6 +20,7 @@ public class ActionButtonEditor extends AbstractCellEditor implements TableCellE
 
     private final JPanel container;
     private final JButton button;
+    private final CheckmarkIcon chosenIcon;
     private final TableActionListener actionListener;
     private Object currentValue;
     private int editingRow;
@@ -34,6 +35,8 @@ public class ActionButtonEditor extends AbstractCellEditor implements TableCellE
         this.button.setPreferredSize(new Dimension(122, 30));
         this.button.setCursor(new Cursor(Cursor.HAND_CURSOR));
         this.button.setFocusPainted(false);
+        this.button.setIconTextGap(6);
+        this.chosenIcon = new CheckmarkIcon(Color.WHITE, 12);
         this.button.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -66,7 +69,8 @@ public class ActionButtonEditor extends AbstractCellEditor implements TableCellE
         if (ActionButtonRenderer.isChosenState(text)) {
             container.setBackground(UiStyleHelper.ROW_SELECTED_BG);
             button.setEnabled(true);
-            button.setText("\u2713 Elegido");
+            button.setIcon(chosenIcon);
+            button.setText("Elegido");
             button.setForeground(Color.WHITE);
             button.putClientProperty(FlatClientProperties.STYLE,
                     "arc: 999;"
@@ -79,6 +83,7 @@ public class ActionButtonEditor extends AbstractCellEditor implements TableCellE
         } else if (currentDisabled) {
             container.setBackground(Color.WHITE);
             button.setEnabled(false);
+            button.setIcon(null);
             String label = text;
             if (text.startsWith("DISABLED:")) {
                 label = text.substring("DISABLED:".length());
@@ -96,6 +101,7 @@ public class ActionButtonEditor extends AbstractCellEditor implements TableCellE
         } else {
             container.setBackground(UiStyleHelper.ROW_SELECTED_BG);
             button.setEnabled(true);
+            button.setIcon(null);
             button.setText(text);
             button.setForeground(UiStyleHelper.PRIMARY_TEAL);
             button.putClientProperty(FlatClientProperties.STYLE,

@@ -219,7 +219,7 @@ public class JdbcAppointmentDAO implements AppointmentDAO {
                     if (appointment.isWalkIn()) {
                         prefix = "U-";
                     }
-                    String finalTurn = prefix + (100 + generatedId);
+                    String finalTurn = generateUniqueTurnNumber(conn, prefix, 100 + generatedId);
                     appointment.setTurnNumber(finalTurn);
                     String turnSql = "UPDATE cita SET numero_turno = ? WHERE id = ?";
                     try (PreparedStatement psTurn = conn.prepareStatement(turnSql)) {
@@ -242,6 +242,24 @@ public class JdbcAppointmentDAO implements AppointmentDAO {
             }
         } catch (SQLException e) {
             throw new RuntimeException("Error de conexión JDBC: " + e.getMessage(), e);
+        }
+    }
+
+    private String generateUniqueTurnNumber(Connection conn, String prefix, int startNum)
+            throws SQLException {
+        String checkSql = "SELECT COUNT(*) FROM cita WHERE numero_turno = ?";
+        int num = startNum;
+        while (true) {
+            String candidate = prefix + num;
+            try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
+                psCheck.setString(1, candidate);
+                try (ResultSet rsCheck = psCheck.executeQuery()) {
+                    if (rsCheck.next() && rsCheck.getInt(1) == 0) {
+                        return candidate;
+                    }
+                }
+            }
+            num = num + 1;
         }
     }
 
