@@ -6,14 +6,12 @@ import com.saludvital.dao.DoctorDAO;
 import com.saludvital.dao.MedicationDAO;
 import com.saludvital.dao.ReportDAO;
 import com.saludvital.dao.ServiceDAO;
-import com.saludvital.dao.mock.MockDataStore;
 import com.saludvital.model.AdditionalService;
 import com.saludvital.model.Appointment;
 import com.saludvital.model.AppointmentServiceCharge;
 import com.saludvital.model.ClinicalSpecialty;
 import com.saludvital.model.ConsultationType;
 import com.saludvital.model.Doctor;
-import com.saludvital.model.DoctorScheduleSlot;
 import com.saludvital.model.Medication;
 import com.saludvital.view.components.UiStyleHelper;
 import com.saludvital.view.panels.ReportsPanel;
@@ -330,40 +328,36 @@ public class ReportsController {
         DefaultTableModel occModel = view.getOccupancyTableModel();
         occModel.setRowCount(0);
 
+        // El porcentaje de ocupación lo calcula el DAO (nombre del médico -> porcentaje)
+        Map<String, Double> occupancyByDoctor = reportDAO.getDoctorOccupancyReport();
         List<Doctor> doctors = doctorDAO.findAll();
-        List<DoctorScheduleSlot> slots = MockDataStore.getInstance().getScheduleSlots();
         double sumOccupancy = 0.0;
 
-        for (int i = 0; i < doctors.size(); i++) {
-            Doctor doc = doctors.get(i);
-            int totalSlots = 0;
-            int occupiedSlots = 0;
-            for (int j = 0; j < slots.size(); j++) {
-                DoctorScheduleSlot s = slots.get(j);
-                if (s.getDoctorId() == doc.getId()) {
-                    totalSlots = totalSlots + 1;
-                    if (!s.isAvailable()) {
-                        occupiedSlots = occupiedSlots + 1;
-                    }
+        for (Map.Entry<String, Double> entry : occupancyByDoctor.entrySet()) {
+            String doctorName = entry.getKey();
+            double pct = entry.getValue().doubleValue();
+
+            // La especialidad se toma del catálogo de médicos
+            String specialty = "-";
+            for (int i = 0; i < doctors.size(); i++) {
+                Doctor doc = doctors.get(i);
+                if (doctorName.equals(doc.getName()) && doc.getSpecialtyName() != null) {
+                    specialty = doc.getSpecialtyName();
+                    break;
                 }
             }
-            double pct = 0.0;
-            if (totalSlots > 0) {
-                pct = (occupiedSlots * 100.0) / totalSlots;
-            }
+
             sumOccupancy = sumOccupancy + pct;
             occModel.addRow(new Object[]{
-                doc.getName(),
-                doc.getSpecialtyName(),
-                occupiedSlots,
-                totalSlots,
+                doctorName,
+                specialty,
                 PCT_FMT.format(pct) + "%"
             });
         }
 
         double avgOccupancy = 0.0;
-        if (!doctors.isEmpty()) {
-            avgOccupancy = sumOccupancy / doctors.size();
+        if (!occupancyByDoctor.isEmpty()) {
+            avgOccupancy = sumOccupancy / occupancyByDoctor.size();
         }
         view.getAvgOccupancyKpiLabel().setText(PCT_FMT.format(avgOccupancy) + "%");
 

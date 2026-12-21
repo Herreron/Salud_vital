@@ -313,7 +313,7 @@ public class ReportsPanel extends JPanel {
         occTitle.setFont(ResourceManager.getBoldFont(18f));
         occTitle.setForeground(UiStyleHelper.TEXT_DARK);
         occupancyTableModel = createReadOnlyModel(
-                new String[]{"Médico", "Especialidad", "Ocupados", "Total", "% Ocup."});
+                new String[]{"Médico", "Especialidad", "% Ocup."});
         occupancyTable = new JTable(occupancyTableModel);
         UiStyleHelper.styleCleanTable(occupancyTable);
         occupancyTable.setRowHeight(36);
