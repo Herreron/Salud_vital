@@ -13,10 +13,12 @@ import com.saludvital.model.Invoice;
 import com.saludvital.model.InvoiceStatus;
 import com.saludvital.model.Medication;
 import com.saludvital.model.Patient;
-import com.saludvital.model.PatientCategory;
 import com.saludvital.model.PaymentRecord;
 import com.saludvital.model.PrescriptionItem;
 import com.saludvital.model.Insurer;
+import com.saludvital.util.FormatUtil;
+import com.saludvital.util.PricingUtil;
+import com.saludvital.util.ValidationUtil;
 import com.saludvital.view.components.TableActionListener;
 import com.saludvital.view.components.UiStyleHelper;
 import com.saludvital.view.dialogs.CalendarDialog;
@@ -30,8 +32,6 @@ import java.awt.event.ItemListener;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JOptionPane;
@@ -43,9 +43,6 @@ import javax.swing.table.DefaultTableModel;
 
 // Controlador MVC para búsqueda de facturas, cobro total/parcial, cambio en efectivo y deudas
 public class BillingController {
-
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter DATETIME_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a");
 
     private final BillingPanel view;
     private final PatientDAO patientDAO;
@@ -193,10 +190,10 @@ public class BillingController {
             @Override
             public void actionPerformed(ActionEvent e) {
                 Window owner = SwingUtilities.getWindowAncestor(view);
-                LocalDate initial = parseDate(view.getFilterDateField().getText().trim());
+                LocalDate initial = ValidationUtil.parseDate(view.getFilterDateField().getText().trim());
                 LocalDate picked = CalendarDialog.showDialog(owner, initial, false);
                 if (picked != null) {
-                    view.getFilterDateField().setText(picked.format(DATE_FMT));
+                    view.getFilterDateField().setText(picked.format(FormatUtil.DATE_FMT));
                 }
             }
         });
@@ -319,24 +316,9 @@ public class BillingController {
             view.showPatientHeader(BillingPanel.HEADER_NONE);
             return;
         }
-        String extra = buildPatientCategoryExtra(currentPatient);
+        String extra = FormatUtil.buildPatientCategoryDetail(currentPatient, catalogDAO);
         BigDecimal debt = invoiceDAO.getTotalDebtByPatient(currentPatient.getId());
         view.displayPatient(currentPatient, extra, debt);
-    }
-
-    private String buildPatientCategoryExtra(Patient patient) {
-        if (patient.getCategory() == PatientCategory.CORPORATE_AGREEMENT
-                && patient.getAgreementId() != null) {
-            InsuranceAgreement ag = catalogDAO.findAgreementById(patient.getAgreementId());
-            if (ag != null) {
-                String pct = ag.getDiscountPercentage().stripTrailingZeros().toPlainString();
-                return ag.getCompanyName() + " - " + pct + "% desc.";
-            }
-        } else if (patient.getCategory() == PatientCategory.AFFILIATED
-                && patient.getInsurerName() != null) {
-            return patient.getInsurerName();
-        }
-        return "";
     }
 
     private void handleOpenPatientDialog(Patient existing) {
@@ -382,7 +364,7 @@ public class BillingController {
         String dateText = view.getFilterDateField().getText().trim();
         LocalDate filterDate = null;
         if (!dateText.isEmpty()) {
-            filterDate = parseDate(dateText);
+            filterDate = ValidationUtil.parseDate(dateText);
             if (filterDate == null) {
                 view.getSearchWarningLabel().setText("Formato de fecha inválido. Usa dd/MM/yyyy.");
                 view.getInvoiceTableModel().setRowCount(0);
@@ -429,7 +411,7 @@ public class BillingController {
 
             String dateStr = "-";
             if (inv.getIssueDate() != null) {
-                dateStr = inv.getIssueDate().toLocalDate().format(DATE_FMT);
+                dateStr = inv.getIssueDate().toLocalDate().format(FormatUtil.DATE_FMT);
             }
 
             String actionLabel = "Elegir";
@@ -603,22 +585,15 @@ public class BillingController {
         }
 
         if (inv.getStatus() != InvoiceStatus.PAGADA && inv.getStatus() != InvoiceStatus.ANULADA) {
-            BigDecimal servicesSubtotal = BigDecimal.ZERO;
-            for (int i = 0; i < charges.size(); i++) {
-                servicesSubtotal = servicesSubtotal.add(charges.get(i).getSubtotal());
-            }
-            BigDecimal netConsult = inv.getConsultationCost().subtract(inv.getDiscountAmount());
-            if (netConsult.compareTo(BigDecimal.ZERO) < 0) {
-                netConsult = BigDecimal.ZERO;
-            }
+            BigDecimal servicesSubtotal = PricingUtil.calculateServicesSubtotal(charges);
+            BigDecimal netConsult = PricingUtil.calculateNetConsultation(
+                    inv.getConsultationCost(), inv.getDiscountAmount());
             BigDecimal recalculatedTotal = netConsult.add(servicesSubtotal).add(medsSubtotal);
             inv.setServicesSubtotal(servicesSubtotal);
             inv.setMedicationsSubtotal(medsSubtotal);
             inv.setTotalAmount(recalculatedTotal);
-            BigDecimal pending = recalculatedTotal.subtract(inv.getPaidAmount());
-            if (pending.compareTo(BigDecimal.ZERO) < 0) {
-                pending = BigDecimal.ZERO;
-            }
+            BigDecimal pending = PricingUtil.calculatePendingBalance(
+                    recalculatedTotal, inv.getPaidAmount());
             inv.setPendingBalance(pending);
             inv.setItems(charges);
             inv.setPrescriptionItems(prescriptions);
@@ -657,7 +632,7 @@ public class BillingController {
                 warningText = "Ingresa el monto a abonar para pago parcial.";
                 valid = false;
             } else {
-                BigDecimal abona = parseMoney(abonaText);
+                BigDecimal abona = ValidationUtil.parseMoney(abonaText);
                 if (abona == null || abona.compareTo(BigDecimal.ZERO) <= 0) {
                     abonaRestaText = "Abona: -   |   Resta: -";
                     warningText = "El abono debe ser un valor numérico mayor a 0.";
@@ -687,7 +662,7 @@ public class BillingController {
                 warningText = "Ingresa el efectivo recibido para calcular el cambio.";
                 valid = false;
             } else {
-                BigDecimal cashReceived = parseMoney(cashText);
+                BigDecimal cashReceived = ValidationUtil.parseMoney(cashText);
                 if (cashReceived == null || cashReceived.compareTo(BigDecimal.ZERO) < 0) {
                     changeValueText = "-";
                     warningText = "El efectivo recibido debe ser un valor válido no negativo.";
@@ -758,13 +733,13 @@ public class BillingController {
         boolean isPartial = view.isPartialPaymentSelected();
         BigDecimal paymentAmount = pending;
         if (isPartial) {
-            paymentAmount = parseMoney(view.getPartialAmountField().getText().trim());
+            paymentAmount = ValidationUtil.parseMoney(view.getPartialAmountField().getText().trim());
         }
 
         String method = view.getSelectedPaymentMethod();
         BigDecimal change = BigDecimal.ZERO;
         if (BillingPanel.METHOD_CASH.equals(method)) {
-            BigDecimal received = parseMoney(view.getCashReceivedField().getText().trim());
+            BigDecimal received = ValidationUtil.parseMoney(view.getCashReceivedField().getText().trim());
             change = received.subtract(paymentAmount);
         }
 
@@ -785,7 +760,7 @@ public class BillingController {
                 + "----------------------------------------\n"
                 + "Factura: #" + updated.getInvoiceNumber() + "\n"
                 + "Referencia: " + savedPayment.getReference() + "\n"
-                + "Fecha: " + savedPayment.getPaymentDate().format(DATETIME_FMT) + "\n"
+                + "Fecha: " + savedPayment.getPaymentDate().format(FormatUtil.DATETIME_12H_FMT) + "\n"
                 + "Paciente: " + updated.getPatientName() + "\n"
                 + "Especialidad: " + activeSpecialtyName + "\n"
                 + "Método de pago: " + method + "\n"
@@ -814,32 +789,6 @@ public class BillingController {
     private void notifyPatientChanged() {
         if (onPatientChanged != null) {
             onPatientChanged.run();
-        }
-    }
-
-    private BigDecimal parseMoney(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return null;
-        }
-        String cleaned = raw.replace("$", "").replace(".", "").replace(",", "").replace(" ", "");
-        if (cleaned.isEmpty()) {
-            return null;
-        }
-        try {
-            return new BigDecimal(cleaned);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private LocalDate parseDate(String text) {
-        if (text == null || text.isEmpty()) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(text, DATE_FMT);
-        } catch (DateTimeParseException e) {
-            return null;
         }
     }
 }

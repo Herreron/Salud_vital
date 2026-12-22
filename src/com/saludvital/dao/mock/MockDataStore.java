@@ -590,7 +590,7 @@ public class MockDataStore {
             }
         }
 
-        // Subtotal medicamentos: 2*8500 + 1*3000 = 20000; consulta neta = 6750 -> total 26750
+        // Subtotal medicamentos: 2*8500 + 1*3000 = 20000; consulta neta = 6750; total = 26750
         Invoice inv5 = new Invoice(
                 5, "FV-2026-0005", 8, 2, "CC 98765432", "Jorge Alejandro Ramirez",
                 LocalDateTime.now().minusDays(2), new BigDecimal("45000"),

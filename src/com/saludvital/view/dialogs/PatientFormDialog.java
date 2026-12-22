@@ -4,6 +4,7 @@ import com.saludvital.model.InsuranceAgreement;
 import com.saludvital.model.Insurer;
 import com.saludvital.model.Patient;
 import com.saludvital.model.PatientCategory;
+import com.saludvital.util.FormatUtil;
 import com.saludvital.util.ResourceManager;
 import com.saludvital.view.components.RoundedPanel;
 import com.saludvital.view.components.UiStyleHelper;
@@ -22,7 +23,6 @@ import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.time.LocalDate;
 import java.time.Period;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -35,8 +35,6 @@ import javax.swing.JTextField;
 
 // Diálogo modal para registrar un nuevo paciente o actualizar datos existentes
 public class PatientFormDialog extends JDialog {
-
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private static final String CARD_AFFILIATED = "AFFILIATED";
     private static final String CARD_CORPORATE = "CORPORATE";
@@ -391,7 +389,7 @@ public class PatientFormDialog extends JDialog {
         LocalDate initial = parseDateOrNull(birthDateField.getText().trim());
         LocalDate picked = CalendarDialog.showDialog(this, initial, false);
         if (picked != null) {
-            birthDateField.setText(picked.format(DATE_FORMATTER));
+            birthDateField.setText(picked.format(FormatUtil.DATE_FMT));
             updateAgeHint(picked);
         }
     }
@@ -437,7 +435,7 @@ public class PatientFormDialog extends JDialog {
         docNumberField.setText(existingPatient.getDocumentNumber());
         fullNameField.setText(existingPatient.getName());
         if (existingPatient.getBirthDate() != null) {
-            birthDateField.setText(existingPatient.getBirthDate().format(DATE_FORMATTER));
+            birthDateField.setText(existingPatient.getBirthDate().format(FormatUtil.DATE_FMT));
             updateAgeHint(existingPatient.getBirthDate());
         }
         phoneField.setText(existingPatient.getPhone());
@@ -605,7 +603,7 @@ public class PatientFormDialog extends JDialog {
             return null;
         }
         try {
-            return LocalDate.parse(text, DATE_FORMATTER);
+            return LocalDate.parse(text, FormatUtil.DATE_FMT);
         } catch (DateTimeParseException e) {
             return null;
         }

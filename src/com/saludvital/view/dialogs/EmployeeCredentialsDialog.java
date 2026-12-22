@@ -1,7 +1,9 @@
 package com.saludvital.view.dialogs;
 
 import com.saludvital.model.Employee;
+import com.saludvital.util.FormatUtil;
 import com.saludvital.util.ResourceManager;
+import com.saludvital.util.ValidationUtil;
 import com.saludvital.view.components.RoundedPanel;
 import com.saludvital.view.components.UiStyleHelper;
 import java.awt.BorderLayout;
@@ -14,7 +16,6 @@ import java.awt.Insets;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.time.format.DateTimeFormatter;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -26,8 +27,6 @@ import javax.swing.JPanel;
 
 // Diálogo informativo con credenciales autogeneradas al registrar un nuevo empleado
 public class EmployeeCredentialsDialog extends JDialog {
-
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final Employee employee;
     private final String specialtyName;
@@ -94,7 +93,7 @@ public class EmployeeCredentialsDialog extends JDialog {
 
         String hireText = "-";
         if (employee.getHireDate() != null) {
-            hireText = employee.getHireDate().format(DATE_FMT);
+            hireText = employee.getHireDate().format(FormatUtil.DATE_FMT);
         }
         addInfoRow(summaryCard, gbc, row++, "Fecha de ingreso:", hireText);
 
@@ -174,9 +173,6 @@ public class EmployeeCredentialsDialog extends JDialog {
     }
 
     private String safeText(String value) {
-        if (value == null || value.trim().isEmpty()) {
-            return "-";
-        }
-        return value;
+        return ValidationUtil.safeText(value, "-");
     }
 }

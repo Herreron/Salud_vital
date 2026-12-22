@@ -3,6 +3,7 @@ package com.saludvital.view.dialogs;
 import com.saludvital.dao.UserDAO;
 import com.saludvital.model.Employee;
 import com.saludvital.util.ResourceManager;
+import com.saludvital.util.ValidationUtil;
 import com.saludvital.view.components.RoundedPanel;
 import com.saludvital.view.components.UiStyleHelper;
 import java.awt.BorderLayout;
@@ -205,6 +206,6 @@ public class ChangePasswordDialog extends JDialog {
         if (value == null) {
             return "-";
         }
-        return value;
+        return ValidationUtil.safeText(value);
     }
 }

@@ -4,6 +4,7 @@ import com.saludvital.model.Appointment;
 import com.saludvital.model.AppointmentServiceCharge;
 import com.saludvital.model.Patient;
 import com.saludvital.model.PrescriptionItem;
+import com.saludvital.util.FormatUtil;
 import com.saludvital.util.ResourceManager;
 import com.saludvital.view.components.RoundedPanel;
 import com.saludvital.view.components.UiStyleHelper;
@@ -18,9 +19,7 @@ import java.awt.Insets;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -35,9 +34,6 @@ import javax.swing.table.DefaultTableModel;
 
 // Diálogo modal en solo lectura con el detalle clínico completo de una atención
 public class AppointmentDetailDialog extends JDialog {
-
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
 
     private final Appointment appointment;
     private final Patient patient;
@@ -134,11 +130,11 @@ public class AppointmentDetailDialog extends JDialog {
 
         String dateStr = "-";
         if (appointment.getDate() != null) {
-            dateStr = appointment.getDate().format(DATE_FMT);
+            dateStr = appointment.getDate().format(FormatUtil.DATE_FMT);
         }
         String timeStr = "-";
         if (appointment.getStartTime() != null) {
-            timeStr = appointment.getStartTime().format(TIME_FMT);
+            timeStr = appointment.getStartTime().format(FormatUtil.TIME_12H_FMT);
         }
 
         addInfoPair(card, gbc, 0, 0, "Paciente:", patientName, 0.55);

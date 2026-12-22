@@ -7,6 +7,7 @@ import com.saludvital.model.AppointmentStatus;
 import com.saludvital.model.Medication;
 import com.saludvital.model.PrescriptionItem;
 import java.math.BigDecimal;
+import com.saludvital.util.JdbcUtil;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -232,10 +233,10 @@ public class JdbcAppointmentDAO implements AppointmentDAO {
                 conn.commit();
                 return appointment;
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al registrar cita: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -306,10 +307,10 @@ public class JdbcAppointmentDAO implements AppointmentDAO {
 
                 conn.commit();
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al actualizar cita: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -411,10 +412,10 @@ public class JdbcAppointmentDAO implements AppointmentDAO {
                 replacePrescriptions(conn, appointmentId, items);
                 conn.commit();
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al guardar recetas de la cita: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -583,14 +584,4 @@ public class JdbcAppointmentDAO implements AppointmentDAO {
                 || status == AppointmentStatus.EN_CURSO;
     }
 
-    private void rollbackQuietly(Connection conn) {
-        if (conn == null) {
-            return;
-        }
-        try {
-            conn.rollback();
-        } catch (SQLException ignored) {
-            // Se conserva la excepcion original de la transaccion
-        }
-    }
 }

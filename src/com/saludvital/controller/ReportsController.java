@@ -19,6 +19,8 @@ import com.saludvital.model.Medication;
 import com.saludvital.model.Patient;
 import com.saludvital.model.PaymentRecord;
 import com.saludvital.model.PrescriptionItem;
+import com.saludvital.util.FormatUtil;
+import com.saludvital.util.ValidationUtil;
 import com.saludvital.view.components.UiStyleHelper;
 import com.saludvital.view.panels.ReportsPanel;
 import java.awt.event.ActionEvent;
@@ -27,13 +29,11 @@ import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.table.DefaultTableModel;
@@ -41,8 +41,6 @@ import javax.swing.table.DefaultTableModel;
 // Controlador MVC para generación automática de los 6 reportes gerenciales
 public class ReportsController {
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
     private static final DecimalFormat PCT_FMT = new DecimalFormat("0.0");
 
     private final ReportsPanel view;
@@ -188,10 +186,10 @@ public class ReportsController {
                 }
             }
 
-            String dateStr = a.getDate().format(DATE_FMT);
+            String dateStr = a.getDate().format(FormatUtil.DATE_FMT);
             String timeStr = "-";
             if (a.getStartTime() != null) {
-                timeStr = a.getStartTime().format(TIME_FMT);
+                timeStr = a.getStartTime().format(FormatUtil.TIME_12H_FMT);
             }
             model.addRow(new Object[]{
                 dateStr,
@@ -261,8 +259,8 @@ public class ReportsController {
             if (totalByService.containsKey(name)) {
                 prevTotal = totalByService.get(name);
             }
-            totalByService.put(name, prevTotal.add(safeAmount(c.getSubtotal())));
-            unitByService.put(name, safeAmount(c.getUnitCost()));
+            totalByService.put(name, prevTotal.add(ValidationUtil.safeAmount(c.getSubtotal())));
+            unitByService.put(name, ValidationUtil.safeAmount(c.getUnitCost()));
 
             String cat = "General";
             if (serviceCategoryMap.containsKey(Integer.valueOf(c.getServiceId()))) {
@@ -337,8 +335,8 @@ public class ReportsController {
 
         for (int i = 0; i < filtered.size() - 1; i++) {
             for (int j = i + 1; j < filtered.size(); j++) {
-                BigDecimal balI = safeAmount(filtered.get(i).getPendingBalance());
-                BigDecimal balJ = safeAmount(filtered.get(j).getPendingBalance());
+                BigDecimal balI = ValidationUtil.safeAmount(filtered.get(i).getPendingBalance());
+                BigDecimal balJ = ValidationUtil.safeAmount(filtered.get(j).getPendingBalance());
                 if (balJ.compareTo(balI) > 0) {
                     Invoice temp = filtered.get(i);
                     filtered.set(i, filtered.get(j));
@@ -351,13 +349,13 @@ public class ReportsController {
         Set<Integer> debtorIds = new HashSet<Integer>();
         for (int i = 0; i < filtered.size(); i++) {
             Invoice inv = filtered.get(i);
-            BigDecimal balance = safeAmount(inv.getPendingBalance());
+            BigDecimal balance = ValidationUtil.safeAmount(inv.getPendingBalance());
             totalDebt = totalDebt.add(balance);
             debtorIds.add(Integer.valueOf(inv.getPatientId()));
 
             String dateStr = "-";
             if (inv.getIssueDate() != null) {
-                dateStr = inv.getIssueDate().toLocalDate().format(DATE_FMT);
+                dateStr = inv.getIssueDate().toLocalDate().format(FormatUtil.DATE_FMT);
             }
             String categoryLabel = "Particular";
             if (categoryByPatient.containsKey(Integer.valueOf(inv.getPatientId()))) {
@@ -428,9 +426,9 @@ public class ReportsController {
             if (inv.getIssueDate() != null
                     && inv.getIssueDate().getYear() == year
                     && inv.getIssueDate().getMonthValue() == month) {
-                BigDecimal invTotal = safeAmount(inv.getTotalAmount());
-                BigDecimal invPaid = safeAmount(inv.getPaidAmount());
-                BigDecimal invPending = safeAmount(inv.getPendingBalance());
+                BigDecimal invTotal = ValidationUtil.safeAmount(inv.getTotalAmount());
+                BigDecimal invPaid = ValidationUtil.safeAmount(inv.getPaidAmount());
+                BigDecimal invPending = ValidationUtil.safeAmount(inv.getPendingBalance());
                 monthBilled = monthBilled.add(invTotal);
                 monthPending = monthPending.add(invPending);
 
@@ -474,7 +472,7 @@ public class ReportsController {
                             || pay.getPaymentDate().getMonthValue() != month) {
                         continue;
                     }
-                    BigDecimal amt = safeAmount(pay.getAmount());
+                    BigDecimal amt = ValidationUtil.safeAmount(pay.getAmount());
                     monthCollected = monthCollected.add(amt);
 
                     String method = "Otro";
@@ -673,7 +671,7 @@ public class ReportsController {
             if (incomeMap.containsKey(name)) {
                 prevInc = incomeMap.get(name);
             }
-            incomeMap.put(name, prevInc.add(safeAmount(c.getSubtotal())));
+            incomeMap.put(name, prevInc.add(ValidationUtil.safeAmount(c.getSubtotal())));
         }
 
         List<String> srvNames = new ArrayList<String>(qtyMap.keySet());
@@ -781,7 +779,7 @@ public class ReportsController {
             unitsByMed.put(name, Integer.valueOf(prevUnits + item.getQuantity()));
             totalUnits = totalUnits + item.getQuantity();
 
-            BigDecimal subtotal = safeAmount(item.getSubtotal());
+            BigDecimal subtotal = ValidationUtil.safeAmount(item.getSubtotal());
             BigDecimal prevVal = BigDecimal.ZERO;
             if (valueByMed.containsKey(name)) {
                 prevVal = valueByMed.get(name);
@@ -844,12 +842,5 @@ public class ReportsController {
             return map.get(key).intValue();
         }
         return 0;
-    }
-
-    private BigDecimal safeAmount(BigDecimal value) {
-        if (value == null) {
-            return BigDecimal.ZERO;
-        }
-        return value;
     }
 }

@@ -1,13 +1,11 @@
 package com.saludvital.model;
 
+import com.saludvital.util.FormatUtil;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 
 // Convenio empresarial con porcentaje de descuento y vigencia
 public class InsuranceAgreement {
-
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private int id;
     private String companyName;
@@ -130,7 +128,7 @@ public class InsuranceAgreement {
         }
         if (validUntil != null) {
             return companyName + " (" + discountText + "% desc. - Vigente hasta "
-                    + validUntil.format(DATE_FORMATTER) + ")";
+                    + validUntil.format(FormatUtil.DATE_FMT) + ")";
         }
         return companyName + " (" + discountText + "% desc.)";
     }

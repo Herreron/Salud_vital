@@ -23,6 +23,8 @@ import com.saludvital.model.Patient;
 import com.saludvital.model.PatientCategory;
 import com.saludvital.model.PrescriptionItem;
 import com.saludvital.model.UserRole;
+import com.saludvital.util.FormatUtil;
+import com.saludvital.util.ValidationUtil;
 import com.saludvital.view.components.UiStyleHelper;
 import com.saludvital.view.dialogs.CalendarDialog;
 import com.saludvital.view.dialogs.EmployeeCredentialsDialog;
@@ -34,11 +36,8 @@ import java.awt.event.ActionListener;
 import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.math.BigDecimal;
-import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.Period;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -49,8 +48,6 @@ import javax.swing.table.DefaultTableModel;
 
 // Controlador MVC para administración de catálogos, convenios, EPS, personal, pacientes y reportes
 public class AdminController {
-
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final AdminPanel view;
     private final CatalogDAO catalogDAO;
@@ -384,7 +381,7 @@ public class AdminController {
                     med.getId(),
                     med.toString(),
                     UiStyleHelper.formatCurrency(med.getUnitPrice()),
-                    med.getAdministrationRoute() + " - " + safeStr(med.getDescription()),
+                    med.getAdministrationRoute() + " - " + ValidationUtil.safeText(med.getDescription()),
                     activeLabel(med.isActive())
                 });
             }
@@ -427,7 +424,7 @@ public class AdminController {
             view.getCatalogFormTitleLabel().setText("Editando tipo de consulta #" + t.getId());
             view.getCatalogNameField().setText(t.getName());
             view.getCatalogCostField().setText(t.getBaseCost().stripTrailingZeros().toPlainString());
-            view.getCatalogDescriptionArea().setText(safeStr(t.getDescription()));
+            view.getCatalogDescriptionArea().setText(ValidationUtil.safeText(t.getDescription()));
             view.getCatalogActiveCheck().setSelected(t.isActive());
         } else if (AdminPanel.CATALOG_SPECIALTIES.equals(mode) && row < specialtiesList.size()) {
             ClinicalSpecialty s = specialtiesList.get(row);
@@ -435,7 +432,7 @@ public class AdminController {
             view.getCatalogFormTitleLabel().setText("Editando especialidad #" + s.getId());
             view.getCatalogNameField().setText(s.getName());
             view.getCatalogCostField().setText("");
-            view.getCatalogDescriptionArea().setText(safeStr(s.getDescription()));
+            view.getCatalogDescriptionArea().setText(ValidationUtil.safeText(s.getDescription()));
             view.getCatalogActiveCheck().setSelected(s.isActive());
             selectConsultationTypeInCombo(s.getDefaultConsultationTypeId());
         } else if (AdminPanel.CATALOG_SERVICES.equals(mode) && row < servicesList.size()) {
@@ -443,25 +440,25 @@ public class AdminController {
             editingCatalogId = srv.getId();
             view.getCatalogFormTitleLabel().setText("Editando servicio #" + srv.getId());
             List<String> cats = collectServiceCategories();
-            String catVal = safeStr(srv.getCategory());
+            String catVal = ValidationUtil.safeText(srv.getCategory());
             if (!catVal.isEmpty() && !cats.contains(catVal)) {
                 cats.add(catVal);
             }
             view.loadServiceCategories(cats, catVal);
             view.getCatalogNameField().setText(srv.getName());
             view.getCatalogCostField().setText(srv.getUnitCost().stripTrailingZeros().toPlainString());
-            view.getCatalogDescriptionArea().setText(safeStr(srv.getDescription()));
+            view.getCatalogDescriptionArea().setText(ValidationUtil.safeText(srv.getDescription()));
             view.getCatalogActiveCheck().setSelected(srv.isActive());
         } else if (row < medicationsList.size()) {
             Medication med = medicationsList.get(row);
             editingCatalogId = med.getId();
             view.getCatalogFormTitleLabel().setText("Editando medicamento #" + med.getId());
-            view.getCatalogNameField().setText(safeStr(med.getName()));
+            view.getCatalogNameField().setText(ValidationUtil.safeText(med.getName()));
             view.getCatalogCostField().setText(med.getUnitPrice().stripTrailingZeros().toPlainString());
-            view.getCatalogConcentrationField().setText(safeStr(med.getConcentration()));
-            view.getCatalogPresentationCombo().setSelectedItem(safeStr(med.getPresentation()));
-            view.getCatalogRouteCombo().setSelectedItem(safeStr(med.getAdministrationRoute()));
-            view.getCatalogDescriptionArea().setText(safeStr(med.getDescription()));
+            view.getCatalogConcentrationField().setText(ValidationUtil.safeText(med.getConcentration()));
+            view.getCatalogPresentationCombo().setSelectedItem(ValidationUtil.safeText(med.getPresentation()));
+            view.getCatalogRouteCombo().setSelectedItem(ValidationUtil.safeText(med.getAdministrationRoute()));
+            view.getCatalogDescriptionArea().setText(ValidationUtil.safeText(med.getDescription()));
             view.getCatalogActiveCheck().setSelected(med.isActive());
         }
     }
@@ -489,7 +486,7 @@ public class AdminController {
         }
 
         if (AdminPanel.CATALOG_CONSULTATION_TYPES.equals(mode)) {
-            BigDecimal cost = parseNonNegativeMoney(view.getCatalogCostField().getText().trim());
+            BigDecimal cost = ValidationUtil.parseDecimalAmount(view.getCatalogCostField().getText().trim());
             if (cost == null || cost.compareTo(BigDecimal.ZERO) <= 0) {
                 view.getCatalogWarningLabel().setText("Ingresa un costo positivo válido.");
                 return;
@@ -527,7 +524,7 @@ public class AdminController {
                 }
             }
         } else if (AdminPanel.CATALOG_SERVICES.equals(mode)) {
-            BigDecimal cost = parseNonNegativeMoney(view.getCatalogCostField().getText().trim());
+            BigDecimal cost = ValidationUtil.parseDecimalAmount(view.getCatalogCostField().getText().trim());
             if (cost == null || cost.compareTo(BigDecimal.ZERO) <= 0) {
                 view.getCatalogWarningLabel().setText("Ingresa un costo positivo válido.");
                 return;
@@ -553,7 +550,7 @@ public class AdminController {
                 }
             }
         } else {
-            BigDecimal price = parseNonNegativeMoney(view.getCatalogCostField().getText().trim());
+            BigDecimal price = ValidationUtil.parseDecimalAmount(view.getCatalogCostField().getText().trim());
             if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
                 view.getCatalogWarningLabel().setText("Ingresa un precio unitario positivo válido.");
                 return;
@@ -693,10 +690,10 @@ public class AdminController {
             @Override
             public void actionPerformed(ActionEvent e) {
                 Window owner = SwingUtilities.getWindowAncestor(view);
-                LocalDate init = parseDate(view.getAgreementValidUntilField().getText().trim());
+                LocalDate init = ValidationUtil.parseDate(view.getAgreementValidUntilField().getText().trim());
                 LocalDate picked = CalendarDialog.showDialog(owner, init, false);
                 if (picked != null) {
-                    view.getAgreementValidUntilField().setText(picked.format(DATE_FMT));
+                    view.getAgreementValidUntilField().setText(picked.format(FormatUtil.DATE_FMT));
                 }
             }
         });
@@ -711,12 +708,12 @@ public class AdminController {
                 }
                 InsuranceAgreement ag = agreementsList.get(row);
                 editingAgreementId = ag.getId();
-                view.getAgreementNitField().setText(safeStr(ag.getNit()));
-                view.getAgreementNameField().setText(safeStr(ag.getCompanyName()));
-                view.getAgreementContactField().setText(safeStr(ag.getContact()));
+                view.getAgreementNitField().setText(ValidationUtil.safeText(ag.getNit()));
+                view.getAgreementNameField().setText(ValidationUtil.safeText(ag.getCompanyName()));
+                view.getAgreementContactField().setText(ValidationUtil.safeText(ag.getContact()));
                 view.getAgreementDiscountField().setText(ag.getDiscountPercentage().stripTrailingZeros().toPlainString());
                 if (ag.getValidUntil() != null) {
-                    view.getAgreementValidUntilField().setText(ag.getValidUntil().format(DATE_FMT));
+                    view.getAgreementValidUntilField().setText(ag.getValidUntil().format(FormatUtil.DATE_FMT));
                 } else {
                     view.getAgreementValidUntilField().setText("");
                 }
@@ -767,12 +764,12 @@ public class AdminController {
             InsuranceAgreement ag = agreementsList.get(i);
             String validStr = "-";
             if (ag.getValidUntil() != null) {
-                validStr = ag.getValidUntil().format(DATE_FMT);
+                validStr = ag.getValidUntil().format(FormatUtil.DATE_FMT);
             }
             model.addRow(new Object[]{
-                safeStr(ag.getNit()),
-                safeStr(ag.getCompanyName()),
-                safeStr(ag.getContact()),
+                ValidationUtil.safeText(ag.getNit()),
+                ValidationUtil.safeText(ag.getCompanyName()),
+                ValidationUtil.safeText(ag.getContact()),
                 ag.getDiscountPercentage().stripTrailingZeros().toPlainString() + "%",
                 validStr,
                 activeLabel(ag.isActive())
@@ -805,7 +802,7 @@ public class AdminController {
             view.getAgreementWarningLabel().setText("NIT y razón social son obligatorios.");
             return;
         }
-        BigDecimal discount = parseNonNegativeMoney(discountText);
+        BigDecimal discount = ValidationUtil.parseDecimalAmount(discountText);
         if (discount == null || discount.compareTo(BigDecimal.ZERO) < 0
                 || discount.compareTo(new BigDecimal("100")) > 0) {
             view.getAgreementWarningLabel().setText("El porcentaje de descuento debe estar entre 0 y 100.");
@@ -813,7 +810,7 @@ public class AdminController {
         }
         LocalDate validUntil = null;
         if (!validText.isEmpty()) {
-            validUntil = parseDate(validText);
+            validUntil = ValidationUtil.parseDate(validText);
             if (validUntil == null) {
                 view.getAgreementWarningLabel().setText("Fecha de vigencia inválida (dd/MM/yyyy).");
                 return;
@@ -864,8 +861,8 @@ public class AdminController {
                 }
                 Insurer ins = insurersList.get(row);
                 editingInsurerId = ins.getId();
-                view.getInsurerCodeField().setText(safeStr(ins.getCode()));
-                view.getInsurerNameField().setText(safeStr(ins.getName()));
+                view.getInsurerCodeField().setText(ValidationUtil.safeText(ins.getCode()));
+                view.getInsurerNameField().setText(ValidationUtil.safeText(ins.getName()));
                 view.getInsurerActiveCheck().setSelected(ins.isActive());
                 view.getInsurerWarningLabel().setText(" ");
             }
@@ -912,8 +909,8 @@ public class AdminController {
         for (int i = 0; i < insurersList.size(); i++) {
             Insurer ins = insurersList.get(i);
             model.addRow(new Object[]{
-                safeStr(ins.getCode()),
-                safeStr(ins.getName()),
+                ValidationUtil.safeText(ins.getCode()),
+                ValidationUtil.safeText(ins.getName()),
                 activeLabel(ins.isActive())
             });
         }
@@ -992,13 +989,13 @@ public class AdminController {
             @Override
             public void actionPerformed(ActionEvent e) {
                 Window owner = SwingUtilities.getWindowAncestor(view);
-                LocalDate init = parseDate(view.getStaffHireDateField().getText().trim());
+                LocalDate init = ValidationUtil.parseDate(view.getStaffHireDateField().getText().trim());
                 if (init == null) {
                     init = LocalDate.now();
                 }
                 LocalDate picked = CalendarDialog.showDialog(owner, init, false);
                 if (picked != null) {
-                    view.getStaffHireDateField().setText(picked.format(DATE_FMT));
+                    view.getStaffHireDateField().setText(picked.format(FormatUtil.DATE_FMT));
                     updateSeniorityHintLabel(picked);
                 }
             }
@@ -1198,9 +1195,9 @@ public class AdminController {
                 detail = "Turno: " + emp.getWorkShift();
             }
             model.addRow(new Object[]{
-                safeStr(emp.getDocumentType()) + " " + safeStr(emp.getDocumentNumber()),
-                safeStr(emp.getName()),
-                safeStr(emp.getUsername()),
+                ValidationUtil.safeText(emp.getDocumentType()) + " " + ValidationUtil.safeText(emp.getDocumentNumber()),
+                ValidationUtil.safeText(emp.getName()),
+                ValidationUtil.safeText(emp.getUsername()),
                 emp.getRole().getDisplayName(),
                 seniorityText,
                 supervisor,
@@ -1219,7 +1216,7 @@ public class AdminController {
         view.getStaffNameField().setText("");
         view.getStaffPhoneField().setText("");
         LocalDate today = LocalDate.now();
-        view.getStaffHireDateField().setText(today.format(DATE_FMT));
+        view.getStaffHireDateField().setText(today.format(FormatUtil.DATE_FMT));
         updateSeniorityHintLabel(today);
         view.getStaffRoleCombo().removeAllItems();
         view.getStaffRoleCombo().addItem(UserRole.RECEPTIONIST);
@@ -1251,11 +1248,11 @@ public class AdminController {
         Employee emp = employeesList.get(row);
         editingEmployeeId = emp.getId();
         view.getStaffDocTypeCombo().setSelectedItem(emp.getDocumentType());
-        view.getStaffDocNumberField().setText(safeStr(emp.getDocumentNumber()));
-        view.getStaffNameField().setText(safeStr(emp.getName()));
-        view.getStaffPhoneField().setText(safeStr(emp.getPhone()));
+        view.getStaffDocNumberField().setText(ValidationUtil.safeText(emp.getDocumentNumber()));
+        view.getStaffNameField().setText(ValidationUtil.safeText(emp.getName()));
+        view.getStaffPhoneField().setText(ValidationUtil.safeText(emp.getPhone()));
         if (emp.getHireDate() != null) {
-            view.getStaffHireDateField().setText(emp.getHireDate().format(DATE_FMT));
+            view.getStaffHireDateField().setText(emp.getHireDate().format(FormatUtil.DATE_FMT));
             updateSeniorityHintLabel(emp.getHireDate());
         } else {
             view.getStaffHireDateField().setText("");
@@ -1273,7 +1270,7 @@ public class AdminController {
             view.getStaffRoleCombo().setSelectedItem(emp.getRole());
             view.getStaffRoleCombo().setEnabled(true);
         }
-        view.getStaffLicenseField().setText(safeStr(emp.getMedicalLicense()));
+        view.getStaffLicenseField().setText(ValidationUtil.safeText(emp.getMedicalLicense()));
         if (emp.getWorkShift() != null) {
             view.getStaffShiftCombo().setSelectedItem(emp.getWorkShift());
         }
@@ -1284,8 +1281,8 @@ public class AdminController {
             }
         }
         view.getStaffCredentialsInfoLabel().setText(
-                "<html>Usuario: <b>" + safeStr(emp.getUsername())
-                + "</b> &nbsp;|&nbsp; Correo: <b>" + safeStr(emp.getEmail()) + "</b></html>");
+                "<html>Usuario: <b>" + ValidationUtil.safeText(emp.getUsername())
+                + "</b> &nbsp;|&nbsp; Correo: <b>" + ValidationUtil.safeText(emp.getEmail()) + "</b></html>");
         view.getStaffActiveCheck().setSelected(emp.isActive());
         view.getStaffWarningLabel().setText(" ");
         suppressingStaffFilterEvents = false;
@@ -1335,7 +1332,7 @@ public class AdminController {
                 return;
             }
         }
-        LocalDate hireDate = parseDate(hireDateText);
+        LocalDate hireDate = ValidationUtil.parseDate(hireDateText);
         if (hireDate == null) {
             view.getStaffWarningLabel().setText("Fecha de ingreso inválida. Usa el formato dd/MM/yyyy.");
             return;
@@ -1471,7 +1468,7 @@ public class AdminController {
     }
 
     private String generateServiceCode(String category, List<AdditionalService> existing) {
-        String normalized = normalizeAsciiLower(category).toUpperCase().replaceAll("[^A-Z]", "");
+        String normalized = ValidationUtil.normalizeAsciiLower(category).toUpperCase().replaceAll("[^A-Z]", "");
         String prefix = "SRV";
         if (normalized.length() >= 3) {
             prefix = normalized.substring(0, 3);
@@ -1507,7 +1504,7 @@ public class AdminController {
             }
         }
 
-        String cleaned = normalizeAsciiLower(fullName).replaceAll("[^a-z\\s]", " ").trim();
+        String cleaned = ValidationUtil.normalizeAsciiLower(fullName).replaceAll("[^a-z\\s]", " ").trim();
         String[] rawParts = cleaned.split("\\s+");
         List<String> parts = new ArrayList<String>();
         for (int i = 0; i < rawParts.length; i++) {
@@ -1560,14 +1557,6 @@ public class AdminController {
             }
             suffix = suffix + 1;
         }
-    }
-
-    private String normalizeAsciiLower(String input) {
-        if (input == null) {
-            return "";
-        }
-        String decomposed = Normalizer.normalize(input, Normalizer.Form.NFD);
-        return decomposed.replaceAll("\\p{M}", "").toLowerCase();
     }
 
     private boolean isEmployeeSupervisingOthers(int employeeId) {
@@ -1651,16 +1640,16 @@ public class AdminController {
             Patient p = patientsList.get(i);
             String detail = "-";
             if (p.getCategory() == PatientCategory.CORPORATE_AGREEMENT && p.getAgreementName() != null) {
-                detail = p.getAgreementName() + " (" + safeStr(p.getEmployeeCode()) + ")";
+                detail = p.getAgreementName() + " (" + ValidationUtil.safeText(p.getEmployeeCode()) + ")";
             } else if (p.getCategory() == PatientCategory.AFFILIATED && p.getInsurerName() != null) {
-                detail = p.getInsurerName() + " - " + safeStr(p.getAffiliationType());
+                detail = p.getInsurerName() + " - " + ValidationUtil.safeText(p.getAffiliationType());
             }
             model.addRow(new Object[]{
-                safeStr(p.getDocumentType()) + " " + safeStr(p.getDocumentNumber()),
-                safeStr(p.getName()),
+                ValidationUtil.safeText(p.getDocumentType()) + " " + ValidationUtil.safeText(p.getDocumentNumber()),
+                ValidationUtil.safeText(p.getName()),
                 p.getAge() + " años",
-                safeStr(p.getPhone()),
-                safeStr(p.getEmail()),
+                ValidationUtil.safeText(p.getPhone()),
+                ValidationUtil.safeText(p.getEmail()),
                 p.getCategory().getDisplayName(),
                 detail
             });
@@ -1703,35 +1692,5 @@ public class AdminController {
             return "Activo";
         }
         return "Inactivo";
-    }
-
-    private String safeStr(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value;
-    }
-
-    private BigDecimal parseNonNegativeMoney(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return null;
-        }
-        String cleaned = raw.replace("$", "").replace("%", "").replace(".", "").replace(",", ".").replace(" ", "");
-        try {
-            return new BigDecimal(cleaned);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private LocalDate parseDate(String text) {
-        if (text == null || text.isEmpty()) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(text, DATE_FMT);
-        } catch (DateTimeParseException e) {
-            return null;
-        }
     }
 }

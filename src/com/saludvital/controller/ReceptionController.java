@@ -13,7 +13,9 @@ import com.saludvital.model.DoctorScheduleSlot;
 import com.saludvital.model.InsuranceAgreement;
 import com.saludvital.model.Insurer;
 import com.saludvital.model.Patient;
-import com.saludvital.model.PatientCategory;
+import com.saludvital.util.FormatUtil;
+import com.saludvital.util.PricingUtil;
+import com.saludvital.util.ValidationUtil;
 import com.saludvital.view.components.TableActionListener;
 import com.saludvital.view.components.UiStyleHelper;
 import com.saludvital.view.dialogs.CalendarDialog;
@@ -25,13 +27,10 @@ import java.awt.event.ActionListener;
 import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -47,8 +46,6 @@ import javax.swing.table.DefaultTableModel;
 // Controlador MVC para el flujo de recepción (citas, reagendamiento, cancelación, llegada y sin cita)
 public class ReceptionController {
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final long MIN_HOURS_ANTICIPATION_MINUTES = 360L;
 
     private static final String[] SPANISH_DAYS = {
@@ -589,23 +586,8 @@ public class ReceptionController {
             view.showPatientHeader(ReceptionPanel.HEADER_NONE);
             return;
         }
-        String extra = buildPatientCategoryExtra(currentPatient);
+        String extra = FormatUtil.buildPatientCategoryDetail(currentPatient, catalogDAO);
         view.displayPatient(currentPatient, extra);
-    }
-
-    private String buildPatientCategoryExtra(Patient patient) {
-        if (patient.getCategory() == PatientCategory.CORPORATE_AGREEMENT
-                && patient.getAgreementId() != null) {
-            InsuranceAgreement ag = catalogDAO.findAgreementById(patient.getAgreementId());
-            if (ag != null) {
-                String pct = ag.getDiscountPercentage().stripTrailingZeros().toPlainString();
-                return ag.getCompanyName() + " - " + pct + "% desc.";
-            }
-        } else if (patient.getCategory() == PatientCategory.AFFILIATED
-                && patient.getInsurerName() != null) {
-            return patient.getInsurerName();
-        }
-        return "";
     }
 
     private void handleOpenPatientDialog(Patient existing) {
@@ -722,11 +704,11 @@ public class ReceptionController {
             }
             String dateStr = "-";
             if (a.getDate() != null) {
-                dateStr = a.getDate().format(DATE_FMT);
+                dateStr = a.getDate().format(FormatUtil.DATE_FMT);
             }
             String timeStr = "-";
             if (a.getStartTime() != null) {
-                timeStr = a.getStartTime().format(TIME_FMT);
+                timeStr = a.getStartTime().format(FormatUtil.TIME_24H_FMT);
             }
             model.addRow(new Object[]{
                 dateStr,
@@ -814,7 +796,7 @@ public class ReceptionController {
         if (type != null) {
             typeName = type.getName();
         }
-        BigDecimal[] costs = calculateCostValues(type, currentPatient);
+        BigDecimal[] costs = PricingUtil.calculateConsultationCosts(type, currentPatient, catalogDAO);
         view.getSchedCostLabel().setText("Costo estimado (" + typeName + "): "
                 + "Base " + UiStyleHelper.formatCurrency(costs[0])
                 + "  |  Descuento " + UiStyleHelper.formatCurrency(costs[1])
@@ -835,7 +817,7 @@ public class ReceptionController {
             return;
         }
 
-        LocalDate date = parseDate(dateText);
+        LocalDate date = ValidationUtil.parseDate(dateText);
         if (date == null) {
             view.getSchedWarningLabel().setText("Formato de fecha inválido. Usa dd/MM/yyyy.");
             return;
@@ -884,8 +866,8 @@ public class ReceptionController {
         applySingleSelectionToTable(view.getSchedTable(), view.getSchedTableModel(), row, 3);
         DoctorScheduleSlot slot = schedDisplayedSlots.get(row);
         view.getSchedSelectedLabel().setText("Turno seleccionado: "
-                + slot.getDate().format(DATE_FMT) + " \u00B7 "
-                + slot.getStartTime().format(TIME_FMT) + " \u00B7 "
+                + slot.getDate().format(FormatUtil.DATE_FMT) + " \u00B7 "
+                + slot.getStartTime().format(FormatUtil.TIME_24H_FMT) + " \u00B7 "
                 + slot.getDoctorName());
         view.getSchedConfirmButton().setEnabled(true);
     }
@@ -903,7 +885,7 @@ public class ReceptionController {
             typeId = type.getId();
             typeName = type.getName();
         }
-        BigDecimal[] costs = calculateCostValues(type, currentPatient);
+        BigDecimal[] costs = PricingUtil.calculateConsultationCosts(type, currentPatient, catalogDAO);
 
         Appointment appointment = new Appointment();
         appointment.setPatientId(currentPatient.getId());
@@ -933,7 +915,7 @@ public class ReceptionController {
             JOptionPane.showMessageDialog(view,
                     "Cita confirmada (" + saved.getTurnNumber() + ")\n"
                     + "Paciente: " + saved.getPatientName() + "\n"
-                    + "Fecha: " + saved.getDate().format(DATE_FMT) + " " + saved.getStartTime().format(TIME_FMT) + "\n"
+                    + "Fecha: " + saved.getDate().format(FormatUtil.DATE_FMT) + " " + saved.getStartTime().format(FormatUtil.TIME_24H_FMT) + "\n"
                     + "Doctor: " + saved.getDoctorName() + "\n"
                     + "Total estimado: " + UiStyleHelper.formatCurrency(saved.getTotalConsultationCost()),
                     "Cita agendada",
@@ -975,7 +957,7 @@ public class ReceptionController {
         LocalDate filterDate = null;
         String dateText = view.getReschSelectDateField().getText().trim();
         if (!dateText.isEmpty()) {
-            filterDate = parseDate(dateText);
+            filterDate = ValidationUtil.parseDate(dateText);
             if (filterDate == null && validateDateInput) {
                 view.getReschSelectWarningLabel().setText("Formato de fecha inválido. Usa dd/MM/yyyy.");
                 return;
@@ -1010,8 +992,8 @@ public class ReceptionController {
             reschSelectedAppointmentRow = row;
             applySingleSelectionToTable(view.getReschSelectTable(), view.getReschSelectTableModel(), row, 3);
             view.getReschSelectSummaryLabel().setText("Cita seleccionada: "
-                    + appt.getDate().format(DATE_FMT) + " \u00B7 "
-                    + appt.getStartTime().format(TIME_FMT) + " \u00B7 "
+                    + appt.getDate().format(FormatUtil.DATE_FMT) + " \u00B7 "
+                    + appt.getStartTime().format(FormatUtil.TIME_24H_FMT) + " \u00B7 "
                     + appt.getDoctorName());
             view.getReschSelectContinueButton().setEnabled(true);
         }
@@ -1029,8 +1011,8 @@ public class ReceptionController {
         suppressingFilterEvents = false;
         view.getReschCurrentApptLabel().setText("Reagendando cita actual: "
                 + appointmentToReschedule.getSpecialtyName() + " \u00B7 "
-                + appointmentToReschedule.getDate().format(DATE_FMT) + " "
-                + appointmentToReschedule.getStartTime().format(TIME_FMT) + " con "
+                + appointmentToReschedule.getDate().format(FormatUtil.DATE_FMT) + " "
+                + appointmentToReschedule.getStartTime().format(FormatUtil.TIME_24H_FMT) + " con "
                 + appointmentToReschedule.getDoctorName());
         view.showWorkflowCard(ReceptionPanel.CARD_RESCHEDULE_NEW_SLOT);
     }
@@ -1072,7 +1054,7 @@ public class ReceptionController {
             view.getReschNewWarningLabel().setText("Selecciona una fecha para consultar disponibilidad.");
             return;
         }
-        LocalDate date = parseDate(dateText);
+        LocalDate date = ValidationUtil.parseDate(dateText);
         if (date == null) {
             view.getReschNewWarningLabel().setText("Formato de fecha inválido. Usa dd/MM/yyyy.");
             return;
@@ -1123,8 +1105,8 @@ public class ReceptionController {
         applySingleSelectionToTable(view.getReschNewTable(), view.getReschNewTableModel(), row, 3);
         DoctorScheduleSlot slot = reschNewDisplayedSlots.get(row);
         view.getReschNewSelectedLabel().setText("Turno seleccionado: "
-                + slot.getDate().format(DATE_FMT) + " \u00B7 "
-                + slot.getStartTime().format(TIME_FMT) + " \u00B7 "
+                + slot.getDate().format(FormatUtil.DATE_FMT) + " \u00B7 "
+                + slot.getStartTime().format(FormatUtil.TIME_24H_FMT) + " \u00B7 "
                 + slot.getDoctorName());
         view.getReschNewConfirmButton().setEnabled(true);
     }
@@ -1165,7 +1147,7 @@ public class ReceptionController {
 
         JOptionPane.showMessageDialog(view,
                 "Cita reagendada correctamente.\nNuevo horario: "
-                + newSlot.getDate().format(DATE_FMT) + " " + newSlot.getStartTime().format(TIME_FMT)
+                + newSlot.getDate().format(FormatUtil.DATE_FMT) + " " + newSlot.getStartTime().format(FormatUtil.TIME_24H_FMT)
                 + " con " + newSlot.getDoctorName() + ".",
                 "Reagendamiento exitoso",
                 JOptionPane.INFORMATION_MESSAGE);
@@ -1201,7 +1183,7 @@ public class ReceptionController {
         LocalDate filterDate = null;
         String dateText = view.getCancelDateField().getText().trim();
         if (!dateText.isEmpty()) {
-            filterDate = parseDate(dateText);
+            filterDate = ValidationUtil.parseDate(dateText);
             if (filterDate == null && validateDateInput) {
                 view.getCancelWarningLabel().setText("Formato de fecha inválido. Usa dd/MM/yyyy.");
                 return;
@@ -1236,8 +1218,8 @@ public class ReceptionController {
             cancelSelectedAppointmentRow = row;
             applySingleSelectionToTable(view.getCancelTable(), view.getCancelTableModel(), row, 3);
             view.getCancelSummaryLabel().setText("Cita seleccionada: "
-                    + appt.getDate().format(DATE_FMT) + " \u00B7 "
-                    + appt.getStartTime().format(TIME_FMT) + " \u00B7 "
+                    + appt.getDate().format(FormatUtil.DATE_FMT) + " \u00B7 "
+                    + appt.getStartTime().format(FormatUtil.TIME_24H_FMT) + " \u00B7 "
                     + appt.getDoctorName());
             view.getCancelConfirmButton().setEnabled(true);
         }
@@ -1250,8 +1232,8 @@ public class ReceptionController {
         Appointment appt = cancelDisplayedAppointments.get(cancelSelectedAppointmentRow);
         int confirm = JOptionPane.showConfirmDialog(
                 view,
-                "¿Confirmas cancelar la cita del " + appt.getDate().format(DATE_FMT)
-                        + " a las " + appt.getStartTime().format(TIME_FMT)
+                "¿Confirmas cancelar la cita del " + appt.getDate().format(FormatUtil.DATE_FMT)
+                        + " a las " + appt.getStartTime().format(FormatUtil.TIME_24H_FMT)
                         + " con " + appt.getDoctorName() + "?",
                 "Confirmar cancelación",
                 JOptionPane.YES_NO_OPTION,
@@ -1316,7 +1298,7 @@ public class ReceptionController {
                 actionLabel = "DISABLED:" + appointment.getStatus().getDisplayName();
             }
             model.addRow(new Object[]{
-                appointment.getStartTime().format(TIME_FMT),
+                appointment.getStartTime().format(FormatUtil.TIME_24H_FMT),
                 appointment.getSpecialtyName(),
                 appointment.getDoctorName(),
                 appointment.getStatus().getDisplayName(),
@@ -1367,7 +1349,7 @@ public class ReceptionController {
                 slot.getDoctorName(),
                 slot.getSpecialtyName(),
                 slot.getConsultationRoom(),
-                slot.getStartTime().format(TIME_FMT),
+                slot.getStartTime().format(FormatUtil.TIME_24H_FMT),
                 "Asignar urgencia"
             });
             if (walkInAvailableSlots.size() >= 10) {
@@ -1392,7 +1374,7 @@ public class ReceptionController {
             typeId = type.getId();
             typeName = type.getName();
         }
-        BigDecimal[] costs = calculateCostValues(type, currentPatient);
+        BigDecimal[] costs = PricingUtil.calculateConsultationCosts(type, currentPatient, catalogDAO);
 
         Appointment urgencyAppt = new Appointment();
         urgencyAppt.setPatientId(currentPatient.getId());
@@ -1436,10 +1418,10 @@ public class ReceptionController {
 
     private void pickDateIntoField(JTextField field, boolean blockPastDates) {
         Window owner = SwingUtilities.getWindowAncestor(view);
-        LocalDate initial = parseDate(field.getText().trim());
+        LocalDate initial = ValidationUtil.parseDate(field.getText().trim());
         LocalDate picked = CalendarDialog.showDialog(owner, initial, blockPastDates);
         if (picked != null) {
-            field.setText(picked.format(DATE_FMT));
+            field.setText(picked.format(FormatUtil.DATE_FMT));
         }
     }
 
@@ -1504,7 +1486,7 @@ public class ReceptionController {
             DoctorScheduleSlot slot = slots.get(i);
             model.addRow(new Object[]{
                 formatDateDayHtml(slot.getDate()),
-                slot.getStartTime().format(TIME_FMT),
+                slot.getStartTime().format(FormatUtil.TIME_24H_FMT),
                 slot.getDoctorName(),
                 "Elegir"
             });
@@ -1517,7 +1499,7 @@ public class ReceptionController {
             Appointment a = appointments.get(i);
             model.addRow(new Object[]{
                 formatDateDayHtml(a.getDate()),
-                a.getStartTime().format(TIME_FMT),
+                a.getStartTime().format(FormatUtil.TIME_24H_FMT),
                 a.getDoctorName(),
                 "Elegir"
             });
@@ -1526,7 +1508,7 @@ public class ReceptionController {
 
     private String formatDateDayHtml(LocalDate date) {
         int idx = date.getDayOfWeek().getValue() - 1;
-        return "<html><b>" + date.format(DATE_FMT)
+        return "<html><b>" + date.format(FormatUtil.DATE_FMT)
                 + "</b><br><span style='color:#6B7280;font-size:10px;'>"
                 + SPANISH_DAYS[idx] + "</span></html>";
     }
@@ -1572,17 +1554,6 @@ public class ReceptionController {
         return null;
     }
 
-    private LocalDate parseDate(String text) {
-        if (text == null || text.isEmpty()) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(text, DATE_FMT);
-        } catch (DateTimeParseException e) {
-            return null;
-        }
-    }
-
     private LocalTime parseComboTime(Object item) {
         if (item == null) {
             return null;
@@ -1591,42 +1562,6 @@ public class ReceptionController {
         if (text.isEmpty() || text.equals(ReceptionPanel.ALL_OPTION)) {
             return null;
         }
-        try {
-            return LocalTime.parse(text, TIME_FMT);
-        } catch (DateTimeParseException e) {
-            return null;
-        }
-    }
-
-    // Retorna arreglo [valorBase, descuento, totalEstimado]
-    private BigDecimal[] calculateCostValues(ConsultationType type, Patient patient) {
-        BigDecimal base = BigDecimal.ZERO;
-        if (type != null && type.getBaseCost() != null) {
-            base = type.getBaseCost();
-        }
-
-        BigDecimal discount = BigDecimal.ZERO;
-        if (patient != null && patient.getCategory() == PatientCategory.CORPORATE_AGREEMENT
-                && patient.getAgreementId() != null) {
-            InsuranceAgreement ag = catalogDAO.findAgreementById(patient.getAgreementId());
-            if (ag != null && ag.getDiscountPercentage() != null) {
-                discount = base.multiply(ag.getDiscountPercentage())
-                        .divide(new BigDecimal("100"), 0, RoundingMode.HALF_UP);
-            }
-        } else if (patient != null && patient.getCategory() == PatientCategory.AFFILIATED
-                && patient.getInsurerId() != null) {
-            Insurer ins = catalogDAO.findInsurerById(patient.getInsurerId());
-            if (ins != null && ins.getCopayPercentage() != null) {
-                discount = base.multiply(ins.getCopayPercentage())
-                        .divide(new BigDecimal("100"), 0, RoundingMode.HALF_UP);
-            }
-        }
-
-        BigDecimal total = base.subtract(discount);
-        if (total.compareTo(BigDecimal.ZERO) < 0) {
-            total = BigDecimal.ZERO;
-        }
-
-        return new BigDecimal[]{base, discount, total};
+        return ValidationUtil.parseTime24(text);
     }
 }

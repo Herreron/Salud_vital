@@ -1,14 +1,13 @@
 package com.saludvital.view.components;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import com.saludvital.util.FormatUtil;
 import com.saludvital.util.ResourceManager;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.math.BigDecimal;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -219,14 +218,6 @@ public class UiStyleHelper {
     }
 
     public static String formatCurrency(BigDecimal amount) {
-        BigDecimal value = BigDecimal.ZERO;
-        if (amount != null) {
-            value = amount;
-        }
-        DecimalFormatSymbols symbols = new DecimalFormatSymbols();
-        symbols.setGroupingSeparator('.');
-        symbols.setDecimalSeparator(',');
-        DecimalFormat df = new DecimalFormat("#,##0", symbols);
-        return "$" + df.format(value);
+        return FormatUtil.formatCurrency(amount);
     }
 }
