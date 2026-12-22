@@ -6,8 +6,10 @@ import com.saludvital.model.Patient;
 import com.saludvital.util.ResourceManager;
 import com.saludvital.view.components.ActionButtonEditor;
 import com.saludvital.view.components.ActionButtonRenderer;
+import com.saludvital.view.components.BackArrowIcon;
 import com.saludvital.view.components.ModuleHeaderPanel;
 import com.saludvital.view.components.RoundedPanel;
+import com.saludvital.view.components.SearchIcon;
 import com.saludvital.view.components.TableActionListener;
 import com.saludvital.view.components.UiStyleHelper;
 import java.awt.BorderLayout;
@@ -380,9 +382,7 @@ public class ReceptionPanel extends JPanel {
         inner.setLayout(new BoxLayout(inner, BoxLayout.Y_AXIS));
         inner.setOpaque(false);
 
-        JLabel icon = new JLabel("\uD83D\uDD0D", SwingConstants.CENTER);
-        icon.setFont(ResourceManager.getBoldFont(34f));
-        icon.setForeground(UiStyleHelper.PRIMARY_TEAL);
+        JLabel icon = new JLabel(new SearchIcon(UiStyleHelper.PRIMARY_TEAL, 44), SwingConstants.CENTER);
         icon.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel title = new JLabel("Busca un paciente por documento");
@@ -657,7 +657,9 @@ public class ReceptionPanel extends JPanel {
         leftTitle.add(heading);
         leftTitle.add(UiStyleHelper.createAmberNoticePill("Solicitar al paciente llegar 15 min antes con documento original"));
 
-        reschBackButton = new JButton("\u2190 Volver a citas");
+        reschBackButton = new JButton("Volver a citas");
+        reschBackButton.setIcon(new BackArrowIcon(UiStyleHelper.PRIMARY_TEAL, 14));
+        reschBackButton.setIconTextGap(6);
         reschBackButton.setFont(ResourceManager.getBoldFont(13f));
         reschBackButton.setForeground(UiStyleHelper.PRIMARY_TEAL);
         reschBackButton.setContentAreaFilled(false);

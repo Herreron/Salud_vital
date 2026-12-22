@@ -110,6 +110,7 @@ public class BillingPanel extends JPanel {
     private JLabel invoiceSummaryCaptionLabel;
     private JPanel partialInputPanel;
     private JTextField partialAmountField;
+    private JLabel partialMaxHintLabel;
     private JPanel cashFieldsPanel;
     private JTextField cashReceivedField;
     private JLabel changeLabel;
@@ -481,7 +482,7 @@ public class BillingPanel extends JPanel {
 
         JScrollPane servicesScroll = new JScrollPane(servicesTable);
         UiStyleHelper.styleTableScrollPane(servicesScroll);
-        servicesScroll.setPreferredSize(new Dimension(0, 108));
+        servicesScroll.setPreferredSize(new Dimension(0, 96));
 
         JPanel headerStack = new JPanel();
         headerStack.setLayout(new BoxLayout(headerStack, BoxLayout.Y_AXIS));
@@ -496,8 +497,8 @@ public class BillingPanel extends JPanel {
 
         // Tarjeta principal PROCESAR PAGO: 2 columnas + pie
         paymentCard = UiStyleHelper.createCardPanel(18);
-        paymentCard.setLayout(new BorderLayout(0, 12));
-        paymentCard.setBorder(BorderFactory.createEmptyBorder(16, 20, 14, 20));
+        paymentCard.setLayout(new BorderLayout(0, 8));
+        paymentCard.setBorder(BorderFactory.createEmptyBorder(12, 20, 10, 20));
 
         JLabel processTitle = new JLabel("PROCESAR PAGO");
         processTitle.setFont(ResourceManager.getBoldFont(19f));
@@ -619,21 +620,50 @@ public class BillingPanel extends JPanel {
         modeRow.add(fullPaymentToggle);
         modeRow.add(partialPaymentToggle);
 
+        // Entrada condicional de abono para modalidad Pago parcial (en la columna izquierda)
+        partialInputPanel = new JPanel(new BorderLayout());
+        partialInputPanel.setOpaque(false);
+        partialInputPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        partialInputPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        partialInputPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 54));
+
+        RoundedPanel partialBox = new RoundedPanel(10, new Color(186, 230, 238), 1);
+        partialBox.setBackground(new Color(240, 249, 250));
+        partialBox.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 5));
+
+        JLabel partialLabel = new JLabel("Monto a abonar:");
+        partialLabel.setFont(ResourceManager.getBoldFont(13f));
+        partialLabel.setForeground(UiStyleHelper.TEXT_DARK);
+
+        partialAmountField = createCashAmountField("Ej. 30.000", 14.5f, 32);
+        partialAmountField.setPreferredSize(new Dimension(150, 32));
+
+        partialMaxHintLabel = new JLabel("Máximo: $0");
+        partialMaxHintLabel.setFont(ResourceManager.getRegularFont(12f));
+        partialMaxHintLabel.setForeground(new Color(71, 85, 105));
+
+        partialBox.add(partialLabel);
+        partialBox.add(partialAmountField);
+        partialBox.add(partialMaxHintLabel);
+        partialInputPanel.add(partialBox, BorderLayout.CENTER);
+        partialInputPanel.setVisible(false);
+
         invoiceSummaryCaptionLabel = new JLabel(" ");
         invoiceSummaryCaptionLabel.setFont(ResourceManager.getRegularFont(12.5f));
         invoiceSummaryCaptionLabel.setForeground(new Color(71, 85, 105));
         invoiceSummaryCaptionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         col.add(sectionTitle);
-        col.add(Box.createVerticalStrut(10));
+        col.add(Box.createVerticalStrut(8));
         col.add(methodLabel);
         col.add(Box.createVerticalStrut(4));
         col.add(chipsRow);
-        col.add(Box.createVerticalStrut(12));
+        col.add(Box.createVerticalStrut(8));
         col.add(modeLabel);
-        col.add(Box.createVerticalStrut(6));
+        col.add(Box.createVerticalStrut(4));
         col.add(modeRow);
-        col.add(Box.createVerticalStrut(12));
+        col.add(partialInputPanel);
+        col.add(Box.createVerticalStrut(8));
         col.add(invoiceSummaryCaptionLabel);
         col.add(Box.createVerticalGlue());
         return col;
@@ -652,7 +682,7 @@ public class BillingPanel extends JPanel {
         RoundedPanel detailsBox = new RoundedPanel(14, new Color(203, 213, 225), 1);
         detailsBox.setBackground(new Color(248, 250, 252));
         detailsBox.setLayout(new BoxLayout(detailsBox, BoxLayout.Y_AXIS));
-        detailsBox.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
+        detailsBox.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
         detailsBox.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         // Fila superior con el total a pagar destacado
@@ -675,28 +705,12 @@ public class BillingPanel extends JPanel {
         totalRow.add(totalCaption, BorderLayout.WEST);
         totalRow.add(totalToPayValueLabel, BorderLayout.EAST);
 
-        // Entrada condicional de abono para modalidad Pago parcial
-        partialInputPanel = new JPanel(new BorderLayout(0, 4));
-        partialInputPanel.setOpaque(false);
-        partialInputPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        partialInputPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-        partialInputPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
-
-        JLabel partialLabel = new JLabel("Monto a abonar");
-        partialLabel.setFont(ResourceManager.getBoldFont(12.5f));
-        partialLabel.setForeground(UiStyleHelper.TEXT_DARK);
-
-        partialAmountField = createCashAmountField("Ej. 30.000", 15f, 36);
-        partialInputPanel.add(partialLabel, BorderLayout.NORTH);
-        partialInputPanel.add(partialAmountField, BorderLayout.CENTER);
-        partialInputPanel.setVisible(false);
-
         // Entrada condicional de efectivo recibido y cambio para medio Efectivo
         cashFieldsPanel = new JPanel(new GridLayout(1, 2, 12, 0));
         cashFieldsPanel.setOpaque(false);
         cashFieldsPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        cashFieldsPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-        cashFieldsPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 70));
+        cashFieldsPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        cashFieldsPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
 
         JPanel cashLeft = new JPanel(new BorderLayout(0, 4));
         cashLeft.setOpaque(false);
@@ -734,8 +748,8 @@ public class BillingPanel extends JPanel {
         electronicInfoPanel = new JPanel(new BorderLayout());
         electronicInfoPanel.setOpaque(false);
         electronicInfoPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        electronicInfoPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-        electronicInfoPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 54));
+        electronicInfoPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        electronicInfoPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
 
         RoundedPanel electronicBox = new RoundedPanel(10, UiStyleHelper.BORDER_SOFT, 1);
         electronicBox.setBackground(UiStyleHelper.TEAL_PALE_BG);
@@ -754,7 +768,7 @@ public class BillingPanel extends JPanel {
         remainingBalanceLabel.setFont(ResourceManager.getRegularFont(12.5f));
         remainingBalanceLabel.setForeground(new Color(71, 85, 105));
         remainingBalanceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        remainingBalanceLabel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        remainingBalanceLabel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
 
         payWarningLabel = new JLabel(" ");
         payWarningLabel.setFont(ResourceManager.getBoldFont(12f));
@@ -763,14 +777,13 @@ public class BillingPanel extends JPanel {
         payWarningLabel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
 
         detailsBox.add(totalRow);
-        detailsBox.add(partialInputPanel);
         detailsBox.add(cashFieldsPanel);
         detailsBox.add(electronicInfoPanel);
         detailsBox.add(remainingBalanceLabel);
         detailsBox.add(payWarningLabel);
 
         col.add(sectionTitle);
-        col.add(Box.createVerticalStrut(10));
+        col.add(Box.createVerticalStrut(8));
         col.add(detailsBox);
         col.add(Box.createVerticalGlue());
         return col;
@@ -1001,6 +1014,7 @@ public class BillingPanel extends JPanel {
         totalToPayValueLabel.setText(UiStyleHelper.formatCurrency(totalToPayNow));
 
         partialInputPanel.setVisible(isPartial);
+        partialMaxHintLabel.setText("Máximo: " + UiStyleHelper.formatCurrency(pendingBalance));
         cashFieldsPanel.setVisible(isCash);
         electronicInfoPanel.setVisible(!isCash);
         if (!isCash) {
