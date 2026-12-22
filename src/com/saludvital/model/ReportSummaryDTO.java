@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-// DTO con indicadores consolidados para los informes gerenciales de Dirección
+// DTO con indicadores consolidados para los informes gerenciales de Administración
 public class ReportSummaryDTO {
 
     private int year;

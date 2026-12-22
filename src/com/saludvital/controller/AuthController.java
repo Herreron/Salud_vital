@@ -6,13 +6,16 @@ import com.saludvital.model.Doctor;
 import com.saludvital.model.Employee;
 import com.saludvital.model.UserRole;
 import com.saludvital.view.MainFrame;
+import com.saludvital.view.dialogs.ChangePasswordDialog;
 import com.saludvital.view.panels.AdminPanel;
 import com.saludvital.view.panels.DoctorPanel;
 import com.saludvital.view.panels.LoginPanel;
 import com.saludvital.view.panels.ReceptionPanel;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.List;
+import javax.swing.SwingUtilities;
 
 // Controla la autenticación y redirige a la vista correspondiente según el rol del empleado
 public class AuthController {
@@ -24,6 +27,7 @@ public class AuthController {
     private final BillingController billingController;
     private final DoctorController doctorController;
     private final AdminController adminController;
+    private Employee activeEmployee;
 
     public AuthController(MainFrame mainFrame, UserDAO userDAO, DoctorDAO doctorDAO,
                           DoctorController doctorController) {
@@ -51,6 +55,32 @@ public class AuthController {
                 handleLogin();
             }
         });
+
+        ActionListener profileListener = new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                openProfileDialog();
+            }
+        };
+        mainFrame.getReceptionPanel().getHeaderPanel().addProfileListener(profileListener);
+        mainFrame.getDoctorPanel().getHeaderPanel().addProfileListener(profileListener);
+        mainFrame.getAdminPanel().getHeaderPanel().addProfileListener(profileListener);
+    }
+
+    private void openProfileDialog() {
+        if (activeEmployee == null) {
+            return;
+        }
+        Employee latest = userDAO.findById(activeEmployee.getId());
+        if (latest != null) {
+            activeEmployee = latest;
+        }
+        Window owner = SwingUtilities.getWindowAncestor(mainFrame);
+        if (owner == null) {
+            owner = mainFrame;
+        }
+        ChangePasswordDialog dialog = new ChangePasswordDialog(owner, activeEmployee, userDAO);
+        dialog.setVisible(true);
     }
 
     private void handleLogin() {
@@ -75,6 +105,7 @@ public class AuthController {
     }
 
     private void routeAuthenticatedEmployee(Employee employee) {
+        this.activeEmployee = employee;
         UserRole role = employee.getRole();
 
         if (role == UserRole.RECEPTIONIST) {
@@ -97,7 +128,7 @@ public class AuthController {
             }
             mainFrame.getDoctorPanel().showDoctorTab(DoctorPanel.TAB_AGENDA);
             mainFrame.showView(MainFrame.DOCTOR_VIEW);
-        } else if (role == UserRole.ADMINISTRATOR || role == UserRole.DIRECTOR) {
+        } else if (role == UserRole.ADMINISTRATOR) {
             AdminPanel adminPanel = mainFrame.getAdminPanel();
             adminPanel.getHeaderPanel().setUserProfile(employee.getName(), role.getDisplayName());
             if (adminController != null) {

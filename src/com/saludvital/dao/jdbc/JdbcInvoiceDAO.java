@@ -9,6 +9,8 @@ import com.saludvital.model.Medication;
 import com.saludvital.model.PaymentRecord;
 import com.saludvital.model.PrescriptionItem;
 import java.math.BigDecimal;
+import com.saludvital.util.JdbcUtil;
+import com.saludvital.util.ValidationUtil;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -183,13 +185,13 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                     ps.setInt(2, invoice.getAppointmentId());
                     ps.setInt(3, invoice.getPatientId());
                     ps.setTimestamp(4, Timestamp.valueOf(issueDate));
-                    ps.setBigDecimal(5, safeAmount(invoice.getConsultationCost()));
-                    ps.setBigDecimal(6, safeAmount(invoice.getServicesSubtotal()));
-                    ps.setBigDecimal(7, safeAmount(invoice.getMedicationsSubtotal()));
-                    ps.setBigDecimal(8, safeAmount(invoice.getDiscountAmount()));
-                    ps.setBigDecimal(9, safeAmount(invoice.getTotalAmount()));
-                    ps.setBigDecimal(10, safeAmount(invoice.getPaidAmount()));
-                    ps.setBigDecimal(11, safeAmount(invoice.getPendingBalance()));
+                    ps.setBigDecimal(5, ValidationUtil.safeAmount(invoice.getConsultationCost()));
+                    ps.setBigDecimal(6, ValidationUtil.safeAmount(invoice.getServicesSubtotal()));
+                    ps.setBigDecimal(7, ValidationUtil.safeAmount(invoice.getMedicationsSubtotal()));
+                    ps.setBigDecimal(8, ValidationUtil.safeAmount(invoice.getDiscountAmount()));
+                    ps.setBigDecimal(9, ValidationUtil.safeAmount(invoice.getTotalAmount()));
+                    ps.setBigDecimal(10, ValidationUtil.safeAmount(invoice.getPaidAmount()));
+                    ps.setBigDecimal(11, ValidationUtil.safeAmount(invoice.getPendingBalance()));
                     ps.setString(12, invoice.getStatus().name());
                     ps.setString(13, invoice.getPaymentMethod());
                     ps.executeUpdate();
@@ -216,10 +218,10 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                 conn.commit();
                 return invoice;
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al registrar factura: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -258,13 +260,13 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                         + "monto_pagado = ?, saldo_pendiente = ?, estado = ?, metodo_pago = ? "
                         + "WHERE id = ?";
                 try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setBigDecimal(1, safeAmount(invoice.getConsultationCost()));
-                    ps.setBigDecimal(2, safeAmount(invoice.getServicesSubtotal()));
-                    ps.setBigDecimal(3, safeAmount(invoice.getMedicationsSubtotal()));
-                    ps.setBigDecimal(4, safeAmount(invoice.getDiscountAmount()));
-                    ps.setBigDecimal(5, safeAmount(invoice.getTotalAmount()));
-                    ps.setBigDecimal(6, safeAmount(invoice.getPaidAmount()));
-                    ps.setBigDecimal(7, safeAmount(invoice.getPendingBalance()));
+                    ps.setBigDecimal(1, ValidationUtil.safeAmount(invoice.getConsultationCost()));
+                    ps.setBigDecimal(2, ValidationUtil.safeAmount(invoice.getServicesSubtotal()));
+                    ps.setBigDecimal(3, ValidationUtil.safeAmount(invoice.getMedicationsSubtotal()));
+                    ps.setBigDecimal(4, ValidationUtil.safeAmount(invoice.getDiscountAmount()));
+                    ps.setBigDecimal(5, ValidationUtil.safeAmount(invoice.getTotalAmount()));
+                    ps.setBigDecimal(6, ValidationUtil.safeAmount(invoice.getPaidAmount()));
+                    ps.setBigDecimal(7, ValidationUtil.safeAmount(invoice.getPendingBalance()));
                     ps.setString(8, invoice.getStatus().name());
                     ps.setString(9, invoice.getPaymentMethod());
                     ps.setInt(10, invoice.getId());
@@ -274,10 +276,10 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                 recalculatePatientDebt(conn, invoice.getPatientId());
                 conn.commit();
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al actualizar factura: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -306,8 +308,8 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                             return null;
                         }
                         patientId = rs.getInt("paciente_id");
-                        totalAmount = safeAmount(rs.getBigDecimal("monto_total"));
-                        paidAmount = safeAmount(rs.getBigDecimal("monto_pagado"));
+                        totalAmount = ValidationUtil.safeAmount(rs.getBigDecimal("monto_total"));
+                        paidAmount = ValidationUtil.safeAmount(rs.getBigDecimal("monto_pagado"));
                     }
                 }
 
@@ -316,7 +318,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                     paymentDate = LocalDateTime.now();
                     payment.setPaymentDate(paymentDate);
                 }
-                BigDecimal payAmount = safeAmount(payment.getAmount());
+                BigDecimal payAmount = ValidationUtil.safeAmount(payment.getAmount());
                 payment.setInvoiceId(invoiceId);
 
                 String insertPaySql = "INSERT INTO pago (factura_id, empleado_id, fecha_pago, "
@@ -365,10 +367,10 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                 conn.commit();
                 return payment;
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al registrar pago: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -430,8 +432,8 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                         rs.getInt("servicio_id"),
                         rs.getString("nombre"),
                         rs.getInt("cantidad"),
-                        safeAmount(rs.getBigDecimal("costo_unitario")),
-                        safeAmount(rs.getBigDecimal("subtotal")),
+                        ValidationUtil.safeAmount(rs.getBigDecimal("costo_unitario")),
+                        ValidationUtil.safeAmount(rs.getBigDecimal("subtotal")),
                         chargedAt,
                         rs.getString("notas")
                 );
@@ -457,7 +459,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
         try (PreparedStatement ps = conn.prepareStatement(rxSql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                BigDecimal medPrice = safeAmount(rs.getBigDecimal("med_precio"));
+                BigDecimal medPrice = ValidationUtil.safeAmount(rs.getBigDecimal("med_precio"));
                 Medication med = new Medication(
                         rs.getInt("medicamento_id"),
                         rs.getString("nombre"),
@@ -512,7 +514,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                         rs.getInt("id"),
                         invId,
                         payDate,
-                        safeAmount(rs.getBigDecimal("monto")),
+                        ValidationUtil.safeAmount(rs.getBigDecimal("monto")),
                         rs.getString("metodo_pago"),
                         rs.getString("referencia"),
                         rs.getString("registrado_por")
@@ -579,8 +581,8 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                             rs.getInt("servicio_id"),
                             rs.getString("nombre"),
                             rs.getInt("cantidad"),
-                            safeAmount(rs.getBigDecimal("costo_unitario")),
-                            safeAmount(rs.getBigDecimal("subtotal")),
+                            ValidationUtil.safeAmount(rs.getBigDecimal("costo_unitario")),
+                            ValidationUtil.safeAmount(rs.getBigDecimal("subtotal")),
                             chargedAt,
                             rs.getString("notas")
                     ));
@@ -601,7 +603,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
             ps.setInt(1, invoice.getAppointmentId());
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    BigDecimal medPrice = safeAmount(rs.getBigDecimal("med_precio"));
+                    BigDecimal medPrice = ValidationUtil.safeAmount(rs.getBigDecimal("med_precio"));
                     Medication med = new Medication(
                             rs.getInt("medicamento_id"),
                             rs.getString("nombre"),
@@ -650,7 +652,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                             rs.getInt("id"),
                             rs.getInt("factura_id"),
                             payDate,
-                            safeAmount(rs.getBigDecimal("monto")),
+                            ValidationUtil.safeAmount(rs.getBigDecimal("monto")),
                             rs.getString("metodo_pago"),
                             rs.getString("referencia"),
                             rs.getString("registrado_por")
@@ -681,24 +683,17 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                 docLabel,
                 rs.getString("paciente_nombre"),
                 issueDate,
-                safeAmount(rs.getBigDecimal("costo_consulta")),
-                safeAmount(rs.getBigDecimal("subtotal_servicios")),
-                safeAmount(rs.getBigDecimal("monto_descuento")),
-                safeAmount(rs.getBigDecimal("monto_total")),
-                safeAmount(rs.getBigDecimal("monto_pagado")),
-                safeAmount(rs.getBigDecimal("saldo_pendiente")),
+                ValidationUtil.safeAmount(rs.getBigDecimal("costo_consulta")),
+                ValidationUtil.safeAmount(rs.getBigDecimal("subtotal_servicios")),
+                ValidationUtil.safeAmount(rs.getBigDecimal("monto_descuento")),
+                ValidationUtil.safeAmount(rs.getBigDecimal("monto_total")),
+                ValidationUtil.safeAmount(rs.getBigDecimal("monto_pagado")),
+                ValidationUtil.safeAmount(rs.getBigDecimal("saldo_pendiente")),
                 dbToStatus(rs.getString("estado")),
                 rs.getString("metodo_pago")
         );
-        invoice.setMedicationsSubtotal(safeAmount(rs.getBigDecimal("subtotal_medicamentos")));
+        invoice.setMedicationsSubtotal(ValidationUtil.safeAmount(rs.getBigDecimal("subtotal_medicamentos")));
         return invoice;
-    }
-
-    private BigDecimal safeAmount(BigDecimal value) {
-        if (value == null) {
-            return BigDecimal.ZERO;
-        }
-        return value;
     }
 
     private InvoiceStatus dbToStatus(String dbValue) {
@@ -712,16 +707,5 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
             return InvoiceStatus.ANULADA;
         }
         return InvoiceStatus.PENDIENTE;
-    }
-
-    private void rollbackQuietly(Connection conn) {
-        if (conn == null) {
-            return;
-        }
-        try {
-            conn.rollback();
-        } catch (SQLException ignored) {
-            // Se conserva la excepcion original de la transaccion
-        }
     }
 }

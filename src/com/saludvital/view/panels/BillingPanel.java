@@ -1,5 +1,6 @@
 package com.saludvital.view.panels;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.saludvital.model.AppointmentServiceCharge;
 import com.saludvital.model.Invoice;
 import com.saludvital.model.Patient;
@@ -7,6 +8,10 @@ import com.saludvital.model.PrescriptionItem;
 import com.saludvital.util.ResourceManager;
 import com.saludvital.view.components.ActionButtonEditor;
 import com.saludvital.view.components.ActionButtonRenderer;
+import com.saludvital.view.components.CheckmarkIcon;
+import com.saludvital.view.components.PaymentMethodChipButton;
+import com.saludvital.view.components.PaymentMethodIcon;
+import com.saludvital.view.components.PaymentModeCardButton;
 import com.saludvital.view.components.RoundedPanel;
 import com.saludvital.view.components.TableActionListener;
 import com.saludvital.view.components.UiStyleHelper;
@@ -14,11 +19,11 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.ActionListener;
 import java.math.BigDecimal;
@@ -27,16 +32,13 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
@@ -101,20 +103,27 @@ public class BillingPanel extends JPanel {
     private JLabel payBreakdownLabel;
     private DefaultTableModel servicesTableModel;
     private JTable servicesTable;
+    private RoundedPanel paymentCard;
     private JLabel totalToPayValueLabel;
-    private JRadioButton fullPaymentRadio;
-    private JRadioButton partialPaymentRadio;
+    private PaymentModeCardButton fullPaymentToggle;
+    private PaymentModeCardButton partialPaymentToggle;
+    private JLabel invoiceSummaryCaptionLabel;
+    private JPanel partialInputPanel;
     private JTextField partialAmountField;
-    private JLabel remainingBalanceLabel;
+    private JLabel partialMaxHintLabel;
+    private JPanel cashFieldsPanel;
     private JTextField cashReceivedField;
     private JLabel changeLabel;
+    private JPanel electronicInfoPanel;
+    private JLabel electronicInfoLabel;
+    private JLabel remainingBalanceLabel;
     private JLabel payWarningLabel;
 
-    private JRadioButton cashRadio;
-    private JRadioButton debitRadio;
-    private JRadioButton creditRadio;
-    private JRadioButton transferRadio;
-    private JRadioButton brebRadio;
+    private PaymentMethodChipButton cashToggle;
+    private PaymentMethodChipButton debitToggle;
+    private PaymentMethodChipButton creditToggle;
+    private PaymentMethodChipButton transferToggle;
+    private PaymentMethodChipButton brebToggle;
 
     private JLabel payFooterSummaryLabel;
     private JButton markDebtButton;
@@ -473,7 +482,7 @@ public class BillingPanel extends JPanel {
 
         JScrollPane servicesScroll = new JScrollPane(servicesTable);
         UiStyleHelper.styleTableScrollPane(servicesScroll);
-        servicesScroll.setPreferredSize(new Dimension(0, 118));
+        servicesScroll.setPreferredSize(new Dimension(0, 96));
 
         JPanel headerStack = new JPanel();
         headerStack.setLayout(new BoxLayout(headerStack, BoxLayout.Y_AXIS));
@@ -486,10 +495,14 @@ public class BillingPanel extends JPanel {
         summaryCard.add(headerStack, BorderLayout.NORTH);
         summaryCard.add(servicesScroll, BorderLayout.CENTER);
 
-        // Tarjeta principal de pago: izquierda (totales y campos), derecha (tipo de pago + logo)
-        RoundedPanel paymentCard = UiStyleHelper.createCardPanel(18);
-        paymentCard.setLayout(new BorderLayout(0, 12));
-        paymentCard.setBorder(BorderFactory.createEmptyBorder(16, 20, 14, 20));
+        // Tarjeta principal PROCESAR PAGO: 2 columnas + pie
+        paymentCard = UiStyleHelper.createCardPanel(18);
+        paymentCard.setLayout(new BorderLayout(0, 8));
+        paymentCard.setBorder(BorderFactory.createEmptyBorder(12, 20, 10, 20));
+
+        JLabel processTitle = new JLabel("PROCESAR PAGO");
+        processTitle.setFont(ResourceManager.getBoldFont(19f));
+        processTitle.setForeground(UiStyleHelper.TEXT_DARK);
 
         JPanel twoCols = new JPanel(new GridBagLayout());
         twoCols.setOpaque(false);
@@ -498,18 +511,18 @@ public class BillingPanel extends JPanel {
         gbc.fill = GridBagConstraints.BOTH;
         gbc.weighty = 1.0;
 
-        JPanel leftPayment = buildLeftPaymentControls();
-        JPanel rightPayment = buildPaymentMethodCard();
+        JPanel leftColumn = buildPaymentMethodAndModeColumn();
+        JPanel rightColumn = buildCashDetailsColumn();
 
         gbc.gridx = 0;
-        gbc.weightx = 0.56;
-        gbc.insets = new Insets(0, 0, 0, 14);
-        twoCols.add(leftPayment, gbc);
+        gbc.weightx = 0.60;
+        gbc.insets = new Insets(4, 0, 0, 18);
+        twoCols.add(leftColumn, gbc);
 
         gbc.gridx = 1;
-        gbc.weightx = 0.44;
-        gbc.insets = new Insets(0, 0, 0, 0);
-        twoCols.add(rightPayment, gbc);
+        gbc.weightx = 0.40;
+        gbc.insets = new Insets(4, 0, 0, 0);
+        twoCols.add(rightColumn, gbc);
 
         // Pie de pago
         JPanel footer = new JPanel(new BorderLayout(10, 0));
@@ -526,11 +539,13 @@ public class BillingPanel extends JPanel {
 
         markDebtButton = new JButton("Dejar pendiente (Registrar deuda)");
         UiStyleHelper.styleSecondaryButton(markDebtButton);
-        markDebtButton.setPreferredSize(new Dimension(250, 38));
+        markDebtButton.setPreferredSize(new Dimension(245, 38));
 
-        payButton = new JButton("Pagar");
+        payButton = new JButton("Confirmar y Pagar $0");
         UiStyleHelper.stylePrimaryButton(payButton);
-        payButton.setPreferredSize(new Dimension(145, 38));
+        payButton.setIcon(new CheckmarkIcon(Color.WHITE, 13));
+        payButton.setIconTextGap(8);
+        payButton.setPreferredSize(new Dimension(235, 38));
 
         footerButtons.add(markDebtButton);
         footerButtons.add(payButton);
@@ -538,6 +553,7 @@ public class BillingPanel extends JPanel {
         footer.add(payFooterSummaryLabel, BorderLayout.WEST);
         footer.add(footerButtons, BorderLayout.EAST);
 
+        paymentCard.add(processTitle, BorderLayout.NORTH);
         paymentCard.add(twoCols, BorderLayout.CENTER);
         paymentCard.add(footer, BorderLayout.SOUTH);
 
@@ -546,166 +562,243 @@ public class BillingPanel extends JPanel {
         return panel;
     }
 
-    private JPanel buildLeftPaymentControls() {
+    private JPanel buildPaymentMethodAndModeColumn() {
         JPanel col = new JPanel();
         col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
         col.setOpaque(false);
 
-        // Total a pagar destacado como en página 7
-        JPanel totalRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        totalRow.setOpaque(false);
-        totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel sectionTitle = new JLabel("1. Medio y Modalidad de Pago");
+        sectionTitle.setFont(ResourceManager.getBoldFont(14.5f));
+        sectionTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        sectionTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel totalCaption = new JLabel("Total a pagar");
-        totalCaption.setOpaque(true);
-        totalCaption.setBackground(UiStyleHelper.TEAL_PALE_BG);
-        totalCaption.setForeground(UiStyleHelper.TEXT_DARK);
-        totalCaption.setFont(ResourceManager.getBoldFont(20f));
-        totalCaption.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        JLabel methodLabel = new JLabel("Medio de pago");
+        methodLabel.setFont(ResourceManager.getBoldFont(12.5f));
+        methodLabel.setForeground(new Color(71, 85, 105));
+        methodLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        totalToPayValueLabel = new JLabel("$0");
-        totalToPayValueLabel.setFont(ResourceManager.getBoldFont(26f));
-        totalToPayValueLabel.setForeground(UiStyleHelper.TEXT_DARK);
+        JPanel chipsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        chipsRow.setOpaque(false);
+        chipsRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        chipsRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 86));
 
-        totalRow.add(totalCaption);
-        totalRow.add(totalToPayValueLabel);
+        cashToggle = new PaymentMethodChipButton(METHOD_CASH, PaymentMethodIcon.TYPE_CASH, true);
+        debitToggle = new PaymentMethodChipButton(METHOD_DEBIT, PaymentMethodIcon.TYPE_DEBIT, false);
+        creditToggle = new PaymentMethodChipButton(METHOD_CREDIT, PaymentMethodIcon.TYPE_CREDIT, false);
+        transferToggle = new PaymentMethodChipButton(METHOD_TRANSFER, PaymentMethodIcon.TYPE_TRANSFER, false);
+        brebToggle = new PaymentMethodChipButton(METHOD_BREB, PaymentMethodIcon.TYPE_BREB, false);
 
-        // Modalidad: Pago total vs Pago parcial
-        JPanel modeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 18, 0));
+        ButtonGroup methodGroup = new ButtonGroup();
+        methodGroup.add(cashToggle);
+        methodGroup.add(debitToggle);
+        methodGroup.add(creditToggle);
+        methodGroup.add(transferToggle);
+        methodGroup.add(brebToggle);
+
+        chipsRow.add(cashToggle);
+        chipsRow.add(debitToggle);
+        chipsRow.add(creditToggle);
+        chipsRow.add(transferToggle);
+        chipsRow.add(brebToggle);
+
+        JLabel modeLabel = new JLabel("Modalidad de pago");
+        modeLabel.setFont(ResourceManager.getBoldFont(12.5f));
+        modeLabel.setForeground(new Color(71, 85, 105));
+        modeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel modeRow = new JPanel(new GridLayout(1, 2, 10, 0));
         modeRow.setOpaque(false);
         modeRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        modeRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        modeRow.setPreferredSize(new Dimension(380, 42));
 
-        fullPaymentRadio = createStyledRadio("Pago total", true);
-        partialPaymentRadio = createStyledRadio("Pago parcial", false);
+        fullPaymentToggle = new PaymentModeCardButton("Pago total ($0)", true);
+        partialPaymentToggle = new PaymentModeCardButton("Pago parcial (Abono)", false);
         ButtonGroup modeGroup = new ButtonGroup();
-        modeGroup.add(fullPaymentRadio);
-        modeGroup.add(partialPaymentRadio);
-        modeRow.add(fullPaymentRadio);
-        modeRow.add(partialPaymentRadio);
+        modeGroup.add(fullPaymentToggle);
+        modeGroup.add(partialPaymentToggle);
+        modeRow.add(fullPaymentToggle);
+        modeRow.add(partialPaymentToggle);
 
-        // Fila Abona -> Resta
-        JPanel partialRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        partialRow.setOpaque(false);
-        partialRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        // Entrada condicional de abono para modalidad Pago parcial (en la columna izquierda)
+        partialInputPanel = new JPanel(new BorderLayout());
+        partialInputPanel.setOpaque(false);
+        partialInputPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        partialInputPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        partialInputPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 54));
 
-        JLabel abonaLabel = new JLabel("Abona:");
-        abonaLabel.setFont(ResourceManager.getBoldFont(14f));
-        abonaLabel.setForeground(UiStyleHelper.TEXT_DARK);
-        abonaLabel.setPreferredSize(new Dimension(115, 28));
+        RoundedPanel partialBox = new RoundedPanel(10, new Color(186, 230, 238), 1);
+        partialBox.setBackground(new Color(240, 249, 250));
+        partialBox.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 5));
 
-        partialAmountField = new JTextField();
-        UiStyleHelper.stylePillTextField(partialAmountField, "Ej. 60000");
-        partialAmountField.setPreferredSize(new Dimension(145, 36));
-        partialAmountField.setEnabled(false);
+        JLabel partialLabel = new JLabel("Monto a abonar:");
+        partialLabel.setFont(ResourceManager.getBoldFont(13f));
+        partialLabel.setForeground(UiStyleHelper.TEXT_DARK);
 
-        remainingBalanceLabel = new JLabel("Resta: $0");
-        remainingBalanceLabel.setFont(ResourceManager.getBoldFont(15f));
-        remainingBalanceLabel.setForeground(UiStyleHelper.TEXT_DARK);
+        partialAmountField = createCashAmountField("Ej. 30.000", 14.5f, 32);
+        partialAmountField.setPreferredSize(new Dimension(150, 32));
 
-        partialRow.add(abonaLabel);
-        partialRow.add(partialAmountField);
-        partialRow.add(remainingBalanceLabel);
+        partialMaxHintLabel = new JLabel("Máximo: $0");
+        partialMaxHintLabel.setFont(ResourceManager.getRegularFont(12f));
+        partialMaxHintLabel.setForeground(new Color(71, 85, 105));
 
-        // Fila Paga / Efectivo recibido -> Cambio
-        JPanel cashRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        cashRow.setOpaque(false);
-        cashRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        partialBox.add(partialLabel);
+        partialBox.add(partialAmountField);
+        partialBox.add(partialMaxHintLabel);
+        partialInputPanel.add(partialBox, BorderLayout.CENTER);
+        partialInputPanel.setVisible(false);
 
-        JLabel cashLabel = new JLabel("Efectivo recibido:");
-        cashLabel.setFont(ResourceManager.getBoldFont(14f));
-        cashLabel.setForeground(UiStyleHelper.TEXT_DARK);
-        cashLabel.setPreferredSize(new Dimension(115, 28));
+        invoiceSummaryCaptionLabel = new JLabel(" ");
+        invoiceSummaryCaptionLabel.setFont(ResourceManager.getRegularFont(12.5f));
+        invoiceSummaryCaptionLabel.setForeground(new Color(71, 85, 105));
+        invoiceSummaryCaptionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        cashReceivedField = new JTextField();
-        UiStyleHelper.stylePillTextField(cashReceivedField, "Ej. 80000");
-        cashReceivedField.setPreferredSize(new Dimension(145, 36));
-
-        changeLabel = new JLabel("Cambio: $0");
-        changeLabel.setFont(ResourceManager.getBoldFont(15f));
-        changeLabel.setForeground(UiStyleHelper.MINT_FG);
-
-        cashRow.add(cashLabel);
-        cashRow.add(cashReceivedField);
-        cashRow.add(changeLabel);
-
-        payWarningLabel = new JLabel(" ");
-        payWarningLabel.setFont(ResourceManager.getBoldFont(13f));
-        payWarningLabel.setForeground(UiStyleHelper.DANGER_RED);
-        payWarningLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        col.add(totalRow);
-        col.add(Box.createVerticalStrut(12));
-        col.add(modeRow);
-        col.add(Box.createVerticalStrut(10));
-        col.add(partialRow);
-        col.add(Box.createVerticalStrut(10));
-        col.add(cashRow);
+        col.add(sectionTitle);
         col.add(Box.createVerticalStrut(8));
-        col.add(payWarningLabel);
+        col.add(methodLabel);
+        col.add(Box.createVerticalStrut(4));
+        col.add(chipsRow);
+        col.add(Box.createVerticalStrut(8));
+        col.add(modeLabel);
+        col.add(Box.createVerticalStrut(4));
+        col.add(modeRow);
+        col.add(partialInputPanel);
+        col.add(Box.createVerticalStrut(8));
+        col.add(invoiceSummaryCaptionLabel);
         col.add(Box.createVerticalGlue());
         return col;
     }
 
-    private JPanel buildPaymentMethodCard() {
-        RoundedPanel card = new RoundedPanel(20, UiStyleHelper.PRIMARY_TEAL, 2);
-        card.setBackground(Color.WHITE);
-        card.setLayout(new BorderLayout(8, 8));
-        card.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
+    private JPanel buildCashDetailsColumn() {
+        JPanel col = new JPanel();
+        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+        col.setOpaque(false);
 
-        JLabel title = new JLabel("Tipo de pago", SwingConstants.CENTER);
-        title.setFont(ResourceManager.getBoldFont(16f));
-        title.setForeground(UiStyleHelper.TEXT_DARK);
+        JLabel sectionTitle = new JLabel("2. Detalles de Caja");
+        sectionTitle.setFont(ResourceManager.getBoldFont(14.5f));
+        sectionTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        sectionTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JPanel radioCol = new JPanel();
-        radioCol.setLayout(new BoxLayout(radioCol, BoxLayout.Y_AXIS));
-        radioCol.setOpaque(false);
+        RoundedPanel detailsBox = new RoundedPanel(14, new Color(203, 213, 225), 1);
+        detailsBox.setBackground(new Color(248, 250, 252));
+        detailsBox.setLayout(new BoxLayout(detailsBox, BoxLayout.Y_AXIS));
+        detailsBox.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
+        detailsBox.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        cashRadio = createStyledRadio(METHOD_CASH, true);
-        debitRadio = createStyledRadio(METHOD_DEBIT, false);
-        creditRadio = createStyledRadio(METHOD_CREDIT, false);
-        transferRadio = createStyledRadio(METHOD_TRANSFER, false);
-        brebRadio = createStyledRadio(METHOD_BREB, false);
+        // Fila superior con el total a pagar destacado
+        JPanel totalRow = new JPanel(new BorderLayout());
+        totalRow.setOpaque(false);
+        totalRow.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, UiStyleHelper.BORDER_SOFT),
+                BorderFactory.createEmptyBorder(0, 0, 8, 0)));
+        totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        totalRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
 
-        ButtonGroup group = new ButtonGroup();
-        group.add(cashRadio);
-        group.add(debitRadio);
-        group.add(creditRadio);
-        group.add(transferRadio);
-        group.add(brebRadio);
+        JLabel totalCaption = new JLabel("Total a pagar");
+        totalCaption.setFont(ResourceManager.getBoldFont(14f));
+        totalCaption.setForeground(UiStyleHelper.TEXT_DARK);
 
-        radioCol.add(cashRadio);
-        radioCol.add(Box.createVerticalStrut(6));
-        radioCol.add(debitRadio);
-        radioCol.add(Box.createVerticalStrut(6));
-        radioCol.add(creditRadio);
-        radioCol.add(Box.createVerticalStrut(6));
-        radioCol.add(transferRadio);
-        radioCol.add(Box.createVerticalStrut(6));
-        radioCol.add(brebRadio);
+        totalToPayValueLabel = new JLabel("$0");
+        totalToPayValueLabel.setFont(ResourceManager.getBoldFont(26f));
+        totalToPayValueLabel.setForeground(new Color(15, 23, 42));
 
-        JPanel body = new JPanel(new BorderLayout(10, 0));
-        body.setOpaque(false);
-        body.add(radioCol, BorderLayout.CENTER);
+        totalRow.add(totalCaption, BorderLayout.WEST);
+        totalRow.add(totalToPayValueLabel, BorderLayout.EAST);
 
-        ImageIcon logo = ResourceManager.loadIcon("logo.png", 76, -1);
-        if (logo != null) {
-            JLabel logoLabel = new JLabel(logo, SwingConstants.CENTER);
-            body.add(logoLabel, BorderLayout.EAST);
-        }
+        // Entrada condicional de efectivo recibido y cambio para medio Efectivo
+        cashFieldsPanel = new JPanel(new GridLayout(1, 2, 12, 0));
+        cashFieldsPanel.setOpaque(false);
+        cashFieldsPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cashFieldsPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        cashFieldsPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
 
-        card.add(title, BorderLayout.NORTH);
-        card.add(body, BorderLayout.CENTER);
-        return card;
+        JPanel cashLeft = new JPanel(new BorderLayout(0, 4));
+        cashLeft.setOpaque(false);
+        JLabel cashLabel = new JLabel("Efectivo recibido");
+        cashLabel.setFont(ResourceManager.getBoldFont(12.5f));
+        cashLabel.setForeground(UiStyleHelper.TEXT_DARK);
+        cashReceivedField = createCashAmountField("Ej. 50.000", 16f, 38);
+        cashLeft.add(cashLabel, BorderLayout.NORTH);
+        cashLeft.add(cashReceivedField, BorderLayout.CENTER);
+
+        JPanel cashRight = new JPanel(new BorderLayout(0, 4));
+        cashRight.setOpaque(false);
+        JLabel changeCaption = new JLabel("Cambio a entregar");
+        changeCaption.setFont(ResourceManager.getBoldFont(12.5f));
+        changeCaption.setForeground(UiStyleHelper.TEXT_DARK);
+
+        RoundedPanel changeBox = new RoundedPanel(10, new Color(167, 243, 208), 1);
+        changeBox.setBackground(UiStyleHelper.MINT_BG);
+        changeBox.setLayout(new BorderLayout());
+        changeBox.setPreferredSize(new Dimension(120, 38));
+
+        changeLabel = new JLabel("$0");
+        changeLabel.setFont(ResourceManager.getBoldFont(17f));
+        changeLabel.setForeground(UiStyleHelper.MINT_FG);
+        changeLabel.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 8));
+        changeBox.add(changeLabel, BorderLayout.CENTER);
+
+        cashRight.add(changeCaption, BorderLayout.NORTH);
+        cashRight.add(changeBox, BorderLayout.CENTER);
+
+        cashFieldsPanel.add(cashLeft);
+        cashFieldsPanel.add(cashRight);
+
+        // Nota condicional para medios electrónicos
+        electronicInfoPanel = new JPanel(new BorderLayout());
+        electronicInfoPanel.setOpaque(false);
+        electronicInfoPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        electronicInfoPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        electronicInfoPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
+
+        RoundedPanel electronicBox = new RoundedPanel(10, UiStyleHelper.BORDER_SOFT, 1);
+        electronicBox.setBackground(UiStyleHelper.TEAL_PALE_BG);
+        electronicBox.setLayout(new BorderLayout());
+        electronicBox.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+
+        electronicInfoLabel = new JLabel("Pago electrónico exacto.");
+        electronicInfoLabel.setFont(ResourceManager.getRegularFont(12.5f));
+        electronicInfoLabel.setForeground(new Color(15, 23, 42));
+        electronicBox.add(electronicInfoLabel, BorderLayout.CENTER);
+
+        electronicInfoPanel.add(electronicBox, BorderLayout.CENTER);
+        electronicInfoPanel.setVisible(false);
+
+        remainingBalanceLabel = new JLabel("Abona: $0   |   Resta: $0");
+        remainingBalanceLabel.setFont(ResourceManager.getRegularFont(12.5f));
+        remainingBalanceLabel.setForeground(new Color(71, 85, 105));
+        remainingBalanceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        remainingBalanceLabel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+
+        payWarningLabel = new JLabel(" ");
+        payWarningLabel.setFont(ResourceManager.getBoldFont(12f));
+        payWarningLabel.setForeground(UiStyleHelper.DANGER_RED);
+        payWarningLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        payWarningLabel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+
+        detailsBox.add(totalRow);
+        detailsBox.add(cashFieldsPanel);
+        detailsBox.add(electronicInfoPanel);
+        detailsBox.add(remainingBalanceLabel);
+        detailsBox.add(payWarningLabel);
+
+        col.add(sectionTitle);
+        col.add(Box.createVerticalStrut(8));
+        col.add(detailsBox);
+        col.add(Box.createVerticalGlue());
+        return col;
     }
 
-    private JRadioButton createStyledRadio(String text, boolean selected) {
-        JRadioButton radio = new JRadioButton(text, selected);
-        radio.setFont(ResourceManager.getRegularFont(15f));
-        radio.setForeground(UiStyleHelper.TEXT_DARK);
-        radio.setOpaque(false);
-        radio.setFocusPainted(false);
-        radio.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        return radio;
+    private JTextField createCashAmountField(String placeholder, float fontSize, int height) {
+        JTextField field = new JTextField();
+        field.setFont(ResourceManager.getBoldFont(fontSize));
+        field.setForeground(UiStyleHelper.TEXT_DARK);
+        field.setPreferredSize(new Dimension(120, height));
+        field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, placeholder);
+        field.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 10; borderWidth: 2; borderColor: #0E8FA3; focusedBorderColor: #0A7282; "
+                        + "background: #FFFFFF; margin: 4,10,4,10");
+        return field;
     }
 
     private void addFilterColumn(JPanel parent, GridBagConstraints gbc, int col,
@@ -884,36 +977,80 @@ public class BillingPanel extends JPanel {
             });
         }
 
-        totalToPayValueLabel.setText(UiStyleHelper.formatCurrency(invoice.getPendingBalance()));
+        BigDecimal pending = invoice.getPendingBalance();
+        BigDecimal grossTotal = invoice.getConsultationCost()
+                .add(invoice.getServicesSubtotal())
+                .add(invoice.getMedicationsSubtotal());
+        String summaryLine = "Total Factura: " + UiStyleHelper.formatCurrency(grossTotal);
+        if (invoice.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
+            summaryLine = summaryLine + " \u00B7 Descuento convenio/EPS: -"
+                    + UiStyleHelper.formatCurrency(invoice.getDiscountAmount());
+        }
+        if (invoice.getPaidAmount().compareTo(BigDecimal.ZERO) > 0) {
+            summaryLine = summaryLine + " \u00B7 Abonado previo: -"
+                    + UiStyleHelper.formatCurrency(invoice.getPaidAmount());
+        }
+        summaryLine = summaryLine + " \u00B7 Neto a pagar: " + UiStyleHelper.formatCurrency(pending);
+        invoiceSummaryCaptionLabel.setText(summaryLine);
+
+        fullPaymentToggle.setText("Pago total (" + UiStyleHelper.formatCurrency(pending) + ")");
+        totalToPayValueLabel.setText(UiStyleHelper.formatCurrency(pending));
         payFooterSummaryLabel.setText("Factura #" + invoice.getInvoiceNumber()
                 + " \u00B7 " + specialtyName
                 + " \u00B7 " + invoice.getPatientName());
 
-        fullPaymentRadio.setSelected(true);
-        cashRadio.setSelected(true);
+        fullPaymentToggle.setSelected(true);
+        cashToggle.setSelected(true);
         partialAmountField.setText("");
         cashReceivedField.setText("");
         payWarningLabel.setText(" ");
     }
 
+    public void updatePaymentUiState(BigDecimal totalToPayNow, BigDecimal pendingBalance,
+                                     boolean isPartial, boolean isCash, String methodName,
+                                     String abonaRestaText, String changeValueText,
+                                     String warningText, boolean canPay) {
+        fullPaymentToggle.setText("Pago total (" + UiStyleHelper.formatCurrency(pendingBalance) + ")");
+        totalToPayValueLabel.setText(UiStyleHelper.formatCurrency(totalToPayNow));
+
+        partialInputPanel.setVisible(isPartial);
+        partialMaxHintLabel.setText("Máximo: " + UiStyleHelper.formatCurrency(pendingBalance));
+        cashFieldsPanel.setVisible(isCash);
+        electronicInfoPanel.setVisible(!isCash);
+        if (!isCash) {
+            electronicInfoLabel.setText("Pago electrónico exacto vía " + methodName + ": "
+                    + UiStyleHelper.formatCurrency(totalToPayNow));
+        }
+
+        remainingBalanceLabel.setText(abonaRestaText);
+        changeLabel.setText(changeValueText);
+        payWarningLabel.setText(warningText);
+
+        payButton.setText("Confirmar y Pagar " + UiStyleHelper.formatCurrency(totalToPayNow));
+        payButton.setEnabled(canPay);
+
+        paymentCard.revalidate();
+        paymentCard.repaint();
+    }
+
     public String getSelectedPaymentMethod() {
-        if (cashRadio.isSelected()) {
+        if (cashToggle.isSelected()) {
             return METHOD_CASH;
         }
-        if (debitRadio.isSelected()) {
+        if (debitToggle.isSelected()) {
             return METHOD_DEBIT;
         }
-        if (creditRadio.isSelected()) {
+        if (creditToggle.isSelected()) {
             return METHOD_CREDIT;
         }
-        if (transferRadio.isSelected()) {
+        if (transferToggle.isSelected()) {
             return METHOD_TRANSFER;
         }
         return METHOD_BREB;
     }
 
     public boolean isPartialPaymentSelected() {
-        return partialPaymentRadio.isSelected();
+        return partialPaymentToggle.isSelected();
     }
 
     public void addSearchListener(ActionListener listener) {
@@ -934,16 +1071,16 @@ public class BillingPanel extends JPanel {
     }
 
     public void addPaymentMethodListener(ActionListener listener) {
-        cashRadio.addActionListener(listener);
-        debitRadio.addActionListener(listener);
-        creditRadio.addActionListener(listener);
-        transferRadio.addActionListener(listener);
-        brebRadio.addActionListener(listener);
+        cashToggle.addActionListener(listener);
+        debitToggle.addActionListener(listener);
+        creditToggle.addActionListener(listener);
+        transferToggle.addActionListener(listener);
+        brebToggle.addActionListener(listener);
     }
 
     public void addPaymentModeListener(ActionListener listener) {
-        fullPaymentRadio.addActionListener(listener);
-        partialPaymentRadio.addActionListener(listener);
+        fullPaymentToggle.addActionListener(listener);
+        partialPaymentToggle.addActionListener(listener);
     }
 
     public void addTextFieldChangeListener(JTextField field, DocumentListener listener) {

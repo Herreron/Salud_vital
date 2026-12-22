@@ -16,6 +16,9 @@ import com.saludvital.model.InvoiceStatus;
 import com.saludvital.model.Medication;
 import com.saludvital.model.Patient;
 import com.saludvital.model.PrescriptionItem;
+import com.saludvital.util.FormatUtil;
+import com.saludvital.util.PricingUtil;
+import com.saludvital.util.ValidationUtil;
 import com.saludvital.view.components.TableActionListener;
 import com.saludvital.view.dialogs.AppointmentDetailDialog;
 import com.saludvital.view.dialogs.CalendarDialog;
@@ -30,13 +33,10 @@ import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.ChangeEvent;
@@ -47,9 +47,6 @@ import javax.swing.table.DefaultTableModel;
 
 // Controlador MVC para la agenda médica, evaluación clínica, servicios y medicamentos recetados
 public class DoctorController {
-
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
 
     private final DoctorPanel view;
     private final DoctorDAO doctorDAO;
@@ -113,7 +110,7 @@ public class DoctorController {
         }
         view.loadServicesCatalog(serviceDAO.findAllServices());
         view.loadMedicationsCatalog(medicationDAO.findAll());
-        view.getAgendaDateField().setText(LocalDate.now().format(DATE_FMT));
+        view.getAgendaDateField().setText(LocalDate.now().format(FormatUtil.DATE_FMT));
         view.getAgendaStatusCombo().setSelectedIndex(0);
         view.getHistoryPatientField().setText("");
         view.getHistoryDateField().setText("");
@@ -127,7 +124,7 @@ public class DoctorController {
     public void resetSession() {
         this.selectedAppointment = null;
         this.suppressingSelection = true;
-        view.getAgendaDateField().setText(LocalDate.now().format(DATE_FMT));
+        view.getAgendaDateField().setText(LocalDate.now().format(FormatUtil.DATE_FMT));
         view.getAgendaStatusCombo().setSelectedIndex(0);
         view.getAgendaWarningLabel().setText(" ");
         view.getHistoryPatientField().setText("");
@@ -335,7 +332,7 @@ public class DoctorController {
         LocalDate filterDate = null;
         String dateText = view.getAgendaDateField().getText().trim();
         if (!dateText.isEmpty()) {
-            filterDate = parseDate(dateText);
+            filterDate = ValidationUtil.parseDate(dateText);
             if (filterDate == null) {
                 view.getAgendaWarningLabel().setText("Fecha inválida. Usa formato dd/MM/yyyy.");
                 view.getAgendaCountLabel().setText("(0 citas)");
@@ -389,7 +386,7 @@ public class DoctorController {
             Appointment a = agendaAppointments.get(i);
             String timeText = "-";
             if (a.getStartTime() != null) {
-                timeText = a.getStartTime().format(TIME_FMT);
+                timeText = a.getStartTime().format(FormatUtil.TIME_12H_FMT);
             }
             model.addRow(new Object[]{
                 timeText,
@@ -483,7 +480,7 @@ public class DoctorController {
             view.setStartConsultationEnabled(false);
             view.setClinicalFormEditable(false);
             view.getClinicalWarningLabel().setText("Cita programada para una fecha futura ("
-                    + appointment.getDate().format(DATE_FMT)
+                    + appointment.getDate().format(FormatUtil.DATE_FMT)
                     + "). Solo podrás iniciarla el día correspondiente.");
         } else if (isScheduled) {
             view.setStartConsultationEnabled(false);
@@ -540,7 +537,7 @@ public class DoctorController {
         if (selectedAppointment.getDate() != null
                 && selectedAppointment.getDate().isAfter(LocalDate.now())) {
             String message = "No puedes iniciar una consulta programada para una fecha futura ("
-                    + selectedAppointment.getDate().format(DATE_FMT) + ").";
+                    + selectedAppointment.getDate().format(FormatUtil.DATE_FMT) + ").";
             view.getClinicalWarningLabel().setText(message);
             JOptionPane.showMessageDialog(view, message, "Fecha futura", JOptionPane.WARNING_MESSAGE);
             view.setStartConsultationEnabled(false);
@@ -812,22 +809,12 @@ public class DoctorController {
 
     private void syncInvoiceForAppointment(Appointment appt, List<PrescriptionItem> prescriptions) {
         List<AppointmentServiceCharge> charges = serviceDAO.findChargesByAppointment(appt.getId());
-        BigDecimal servicesSubtotal = BigDecimal.ZERO;
-        for (int i = 0; i < charges.size(); i++) {
-            servicesSubtotal = servicesSubtotal.add(charges.get(i).getSubtotal());
-        }
-
-        BigDecimal medicationsSubtotal = BigDecimal.ZERO;
-        for (int i = 0; i < prescriptions.size(); i++) {
-            medicationsSubtotal = medicationsSubtotal.add(prescriptions.get(i).getSubtotal());
-        }
+        BigDecimal servicesSubtotal = PricingUtil.calculateServicesSubtotal(charges);
+        BigDecimal medicationsSubtotal = PricingUtil.calculateMedicationsSubtotal(prescriptions);
 
         BigDecimal base = appt.getBaseCost();
         BigDecimal discount = appt.getDiscountAmount();
-        BigDecimal netConsultation = base.subtract(discount);
-        if (netConsultation.compareTo(BigDecimal.ZERO) < 0) {
-            netConsultation = BigDecimal.ZERO;
-        }
+        BigDecimal netConsultation = PricingUtil.calculateNetConsultation(base, discount);
         BigDecimal total = netConsultation.add(servicesSubtotal).add(medicationsSubtotal);
 
         Invoice existing = invoiceDAO.findByAppointment(appt.getId());
@@ -837,10 +824,7 @@ public class DoctorController {
             existing.setServicesSubtotal(servicesSubtotal);
             existing.setMedicationsSubtotal(medicationsSubtotal);
             existing.setTotalAmount(total);
-            BigDecimal newPending = total.subtract(existing.getPaidAmount());
-            if (newPending.compareTo(BigDecimal.ZERO) < 0) {
-                newPending = BigDecimal.ZERO;
-            }
+            BigDecimal newPending = PricingUtil.calculatePendingBalance(total, existing.getPaidAmount());
             existing.setPendingBalance(newPending);
             existing.setItems(new ArrayList<AppointmentServiceCharge>(charges));
             existing.setPrescriptionItems(new ArrayList<PrescriptionItem>(prescriptions));
@@ -885,7 +869,7 @@ public class DoctorController {
         String dateText = view.getHistoryDateField().getText().trim();
         LocalDate filterDate = null;
         if (!dateText.isEmpty()) {
-            filterDate = parseDate(dateText);
+            filterDate = ValidationUtil.parseDate(dateText);
             if (filterDate == null) {
                 view.getHistoryWarningLabel().setText("Fecha inválida. Usa formato dd/MM/yyyy.");
                 view.getHistoryCountLabel().setText("(0 registros)");
@@ -949,11 +933,11 @@ public class DoctorController {
             }
             String dateStr = "-";
             if (a.getDate() != null) {
-                dateStr = a.getDate().format(DATE_FMT);
+                dateStr = a.getDate().format(FormatUtil.DATE_FMT);
             }
             String timeStr = "-";
             if (a.getStartTime() != null) {
-                timeStr = a.getStartTime().format(TIME_FMT);
+                timeStr = a.getStartTime().format(FormatUtil.TIME_12H_FMT);
             }
             String docStr = "-";
             if (a.getPatientDocument() != null && !a.getPatientDocument().trim().isEmpty()) {
@@ -1018,21 +1002,10 @@ public class DoctorController {
 
     private void pickDateIntoField(javax.swing.JTextField field) {
         Window owner = SwingUtilities.getWindowAncestor(view);
-        LocalDate initial = parseDate(field.getText().trim());
+        LocalDate initial = ValidationUtil.parseDate(field.getText().trim());
         LocalDate picked = CalendarDialog.showDialog(owner, initial, false);
         if (picked != null) {
-            field.setText(picked.format(DATE_FMT));
-        }
-    }
-
-    private LocalDate parseDate(String text) {
-        if (text == null || text.isEmpty()) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(text, DATE_FMT);
-        } catch (DateTimeParseException e) {
-            return null;
+            field.setText(picked.format(FormatUtil.DATE_FMT));
         }
     }
 }

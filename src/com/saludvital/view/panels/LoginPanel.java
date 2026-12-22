@@ -259,7 +259,11 @@ public class LoginPanel extends JPanel {
             }
         });
 
-        passwordField.putClientProperty(FlatClientProperties.TEXT_FIELD_TRAILING_COMPONENT, togglePasswordButton);
+        // Envuelve el botón en un panel transparente para evitar que FlatLaf 3.8 aplique estilo toolbar.margin
+        JPanel toggleWrapper = new JPanel(new BorderLayout());
+        toggleWrapper.setOpaque(false);
+        toggleWrapper.add(togglePasswordButton, BorderLayout.CENTER);
+        passwordField.putClientProperty(FlatClientProperties.TEXT_FIELD_TRAILING_COMPONENT, toggleWrapper);
     }
 
     private void togglePasswordVisibility() {

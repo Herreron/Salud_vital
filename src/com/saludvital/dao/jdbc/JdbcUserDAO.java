@@ -4,6 +4,7 @@ import com.saludvital.config.DatabaseConnection;
 import com.saludvital.dao.UserDAO;
 import com.saludvital.model.Employee;
 import com.saludvital.model.UserRole;
+import com.saludvital.util.JdbcUtil;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -175,10 +176,10 @@ public class JdbcUserDAO implements UserDAO {
                 conn.commit();
                 return employee;
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al registrar empleado: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -217,10 +218,10 @@ public class JdbcUserDAO implements UserDAO {
 
                 conn.commit();
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al actualizar empleado: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -251,10 +252,10 @@ public class JdbcUserDAO implements UserDAO {
 
                 conn.commit();
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al eliminar empleado: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -436,14 +437,4 @@ public class JdbcUserDAO implements UserDAO {
         return UserRole.RECEPTIONIST;
     }
 
-    private void rollbackQuietly(Connection conn) {
-        if (conn == null) {
-            return;
-        }
-        try {
-            conn.rollback();
-        } catch (SQLException ignored) {
-            // Se conserva la excepcion original de la transaccion
-        }
-    }
 }

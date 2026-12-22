@@ -58,6 +58,7 @@ public class CalendarDialog extends JDialog {
 
         initComponents();
         renderCalendarDays();
+        ResourceManager.applyAppIcon(this);
         setResizable(false);
         setLocationRelativeTo(owner);
     }

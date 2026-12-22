@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
-// Contrato para los informes gerenciales de Dirección
+// Contrato para los informes gerenciales de Administración
 public interface ReportDAO {
 
     List<Appointment> getPatientAppointmentsReport(String patientDocument);

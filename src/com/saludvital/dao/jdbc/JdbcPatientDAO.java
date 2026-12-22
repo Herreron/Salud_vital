@@ -4,6 +4,7 @@ import com.saludvital.config.DatabaseConnection;
 import com.saludvital.dao.PatientDAO;
 import com.saludvital.model.Patient;
 import com.saludvital.model.PatientCategory;
+import com.saludvital.util.JdbcUtil;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -189,10 +190,10 @@ public class JdbcPatientDAO implements PatientDAO {
                 conn.commit();
                 return patient;
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al registrar paciente: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -241,10 +242,10 @@ public class JdbcPatientDAO implements PatientDAO {
                 insertSubtype(conn, patient);
                 conn.commit();
             } catch (SQLException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw new RuntimeException("Error al actualizar paciente: " + e.getMessage(), e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn);
+                JdbcUtil.rollbackQuietly(conn);
                 throw e;
             } finally {
                 conn.setAutoCommit(previousAutoCommit);
@@ -405,14 +406,4 @@ public class JdbcPatientDAO implements PatientDAO {
         return PatientCategory.PRIVATE;
     }
 
-    private void rollbackQuietly(Connection conn) {
-        if (conn == null) {
-            return;
-        }
-        try {
-            conn.rollback();
-        } catch (SQLException ignored) {
-            // Se conserva la excepcion original de la transaccion
-        }
-    }
 }

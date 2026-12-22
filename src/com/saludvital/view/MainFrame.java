@@ -54,8 +54,10 @@ public class MainFrame extends JFrame {
         labelExit = new JLabel();
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setTitle("SaludVital");
         setName("mainFrame");
         setUndecorated(true);
+        ResourceManager.applyAppIcon(this);
 
         // Barra superior: izquierda reservada para el mini logo, derecha para salir
         topBar.setLayout(new BorderLayout());
