@@ -18,7 +18,9 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 // Implementación JDBC para facturas, abonos y sincronización de deudas por paciente
 public class JdbcInvoiceDAO implements InvoiceDAO {
@@ -42,9 +44,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
             while (rs.next()) {
                 result.add(mapBaseInvoice(rs));
             }
-            for (int i = 0; i < result.size(); i++) {
-                hydrateInvoiceDetails(conn, result.get(i));
-            }
+            hydrateInvoicesBatch(conn, result);
             return result;
         } catch (SQLException e) {
             throw new RuntimeException("Error al consultar facturas: " + e.getMessage(), e);
@@ -126,9 +126,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
             while (rs.next()) {
                 result.add(mapBaseInvoice(rs));
             }
-            for (int i = 0; i < result.size(); i++) {
-                hydrateInvoiceDetails(conn, result.get(i));
-            }
+            hydrateInvoicesBatch(conn, result);
             return result;
         } catch (SQLException e) {
             throw new RuntimeException("Error al consultar deudas pendientes: " + e.getMessage(), e);
@@ -204,7 +202,7 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
                 invoice.setId(generatedId);
 
                 if (needsNumber) {
-                    String finalNumber = "FV-2026-" + generatedId;
+                    String finalNumber = generateUniqueInvoiceNumber(conn, issueDate.getYear(), generatedId);
                     invoice.setInvoiceNumber(finalNumber);
                     try (PreparedStatement psNum = conn.prepareStatement(
                             "UPDATE factura SET numero_factura = ? WHERE id = ?")) {
@@ -228,6 +226,24 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
             }
         } catch (SQLException e) {
             throw new RuntimeException("Error de conexión JDBC: " + e.getMessage(), e);
+        }
+    }
+
+    private String generateUniqueInvoiceNumber(Connection conn, int year, int startNum)
+            throws SQLException {
+        String checkSql = "SELECT COUNT(*) FROM factura WHERE numero_factura = ?";
+        int num = startNum;
+        while (true) {
+            String candidate = String.format("FV-%d-%04d", year, num);
+            try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
+                psCheck.setString(1, candidate);
+                try (ResultSet rsCheck = psCheck.executeQuery()) {
+                    if (rsCheck.next() && rsCheck.getInt(1) == 0) {
+                        return candidate;
+                    }
+                }
+            }
+            num = num + 1;
         }
     }
 
@@ -382,6 +398,161 @@ public class JdbcInvoiceDAO implements InvoiceDAO {
             psPat.setBigDecimal(1, totalDebt);
             psPat.setInt(2, patientId);
             psPat.executeUpdate();
+        }
+    }
+
+    // Carga cargos, recetas y pagos en 3 consultas simples evitando el problema N+1
+    private void hydrateInvoicesBatch(Connection conn, List<Invoice> invoices) throws SQLException {
+        if (invoices == null || invoices.isEmpty()) {
+            return;
+        }
+
+        Map<Integer, List<AppointmentServiceCharge>> chargesByAppt =
+                new HashMap<Integer, List<AppointmentServiceCharge>>();
+        String chargeSql = "SELECT cs.id, cs.cita_id, cs.paciente_id, cs.servicio_id, s.nombre, "
+                + "cs.cantidad, cs.costo_unitario, cs.subtotal, cs.fecha_cargo, cs.notas "
+                + "FROM cita_servicio cs "
+                + "INNER JOIN servicio s ON cs.servicio_id = s.id "
+                + "ORDER BY cs.id";
+        try (PreparedStatement ps = conn.prepareStatement(chargeSql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Timestamp ts = rs.getTimestamp("fecha_cargo");
+                LocalDateTime chargedAt = null;
+                if (ts != null) {
+                    chargedAt = ts.toLocalDateTime();
+                }
+                int apptId = rs.getInt("cita_id");
+                AppointmentServiceCharge charge = new AppointmentServiceCharge(
+                        rs.getInt("id"),
+                        apptId,
+                        rs.getInt("paciente_id"),
+                        rs.getInt("servicio_id"),
+                        rs.getString("nombre"),
+                        rs.getInt("cantidad"),
+                        safeAmount(rs.getBigDecimal("costo_unitario")),
+                        safeAmount(rs.getBigDecimal("subtotal")),
+                        chargedAt,
+                        rs.getString("notas")
+                );
+                Integer key = Integer.valueOf(apptId);
+                List<AppointmentServiceCharge> list = chargesByAppt.get(key);
+                if (list == null) {
+                    list = new ArrayList<AppointmentServiceCharge>();
+                    chargesByAppt.put(key, list);
+                }
+                list.add(charge);
+            }
+        }
+
+        Map<Integer, List<PrescriptionItem>> rxByAppt =
+                new HashMap<Integer, List<PrescriptionItem>>();
+        String rxSql = "SELECT r.id, r.cita_id, r.medicamento_id, r.cantidad, r.precio_unitario, "
+                + "r.dosis, r.frecuencia, r.duracion, r.indicaciones, "
+                + "m.nombre, m.concentracion, m.presentacion, m.via_administracion, "
+                + "m.descripcion, m.precio_unitario AS med_precio, m.activo "
+                + "FROM receta_medicamento r "
+                + "INNER JOIN medicamento m ON r.medicamento_id = m.id "
+                + "ORDER BY r.id";
+        try (PreparedStatement ps = conn.prepareStatement(rxSql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                BigDecimal medPrice = safeAmount(rs.getBigDecimal("med_precio"));
+                Medication med = new Medication(
+                        rs.getInt("medicamento_id"),
+                        rs.getString("nombre"),
+                        rs.getString("concentracion"),
+                        rs.getString("presentacion"),
+                        rs.getString("via_administracion"),
+                        rs.getString("descripcion"),
+                        medPrice,
+                        rs.getBoolean("activo")
+                );
+                BigDecimal histPrice = rs.getBigDecimal("precio_unitario");
+                if (histPrice == null) {
+                    histPrice = medPrice;
+                }
+                int apptId = rs.getInt("cita_id");
+                PrescriptionItem item = new PrescriptionItem(
+                        rs.getInt("id"),
+                        apptId,
+                        med,
+                        rs.getInt("cantidad"),
+                        rs.getString("dosis"),
+                        rs.getString("frecuencia"),
+                        rs.getString("duracion"),
+                        rs.getString("indicaciones")
+                );
+                item.setUnitPrice(histPrice);
+                Integer key = Integer.valueOf(apptId);
+                List<PrescriptionItem> list = rxByAppt.get(key);
+                if (list == null) {
+                    list = new ArrayList<PrescriptionItem>();
+                    rxByAppt.put(key, list);
+                }
+                list.add(item);
+            }
+        }
+
+        Map<Integer, List<PaymentRecord>> paymentsByInvoice =
+                new HashMap<Integer, List<PaymentRecord>>();
+        String paySql = "SELECT id, factura_id, empleado_id, fecha_pago, monto, "
+                + "metodo_pago, referencia, registrado_por "
+                + "FROM pago ORDER BY fecha_pago ASC";
+        try (PreparedStatement ps = conn.prepareStatement(paySql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Timestamp ts = rs.getTimestamp("fecha_pago");
+                LocalDateTime payDate = null;
+                if (ts != null) {
+                    payDate = ts.toLocalDateTime();
+                }
+                int invId = rs.getInt("factura_id");
+                PaymentRecord record = new PaymentRecord(
+                        rs.getInt("id"),
+                        invId,
+                        payDate,
+                        safeAmount(rs.getBigDecimal("monto")),
+                        rs.getString("metodo_pago"),
+                        rs.getString("referencia"),
+                        rs.getString("registrado_por")
+                );
+                int empId = rs.getInt("empleado_id");
+                if (!rs.wasNull()) {
+                    record.setRegisteredByEmployeeId(Integer.valueOf(empId));
+                }
+                Integer key = Integer.valueOf(invId);
+                List<PaymentRecord> list = paymentsByInvoice.get(key);
+                if (list == null) {
+                    list = new ArrayList<PaymentRecord>();
+                    paymentsByInvoice.put(key, list);
+                }
+                list.add(record);
+            }
+        }
+
+        for (int i = 0; i < invoices.size(); i++) {
+            Invoice inv = invoices.get(i);
+            Integer apptKey = Integer.valueOf(inv.getAppointmentId());
+            Integer invKey = Integer.valueOf(inv.getId());
+            List<AppointmentServiceCharge> charges = chargesByAppt.get(apptKey);
+            if (charges != null) {
+                inv.setItems(charges);
+            } else {
+                inv.setItems(new ArrayList<AppointmentServiceCharge>());
+            }
+            List<PrescriptionItem> rx = rxByAppt.get(apptKey);
+            if (rx != null) {
+                inv.setPrescriptionItems(rx);
+            } else {
+                inv.setPrescriptionItems(new ArrayList<PrescriptionItem>());
+            }
+            List<PaymentRecord> pays = paymentsByInvoice.get(invKey);
+            if (pays != null) {
+                inv.setPayments(pays);
+            } else {
+                inv.setPayments(new ArrayList<PaymentRecord>());
+            }
         }
     }
 

@@ -423,9 +423,6 @@ public class JdbcUserDAO implements UserDAO {
         if (role == UserRole.DOCTOR) {
             return "MEDICO";
         }
-        if (role == UserRole.DIRECTOR) {
-            return "DIRECTOR";
-        }
         return "RECEPCIONISTA";
     }
 
@@ -435,9 +432,6 @@ public class JdbcUserDAO implements UserDAO {
         }
         if ("MEDICO".equals(dbValue)) {
             return UserRole.DOCTOR;
-        }
-        if ("DIRECTOR".equals(dbValue)) {
-            return UserRole.DIRECTOR;
         }
         return UserRole.RECEPTIONIST;
     }

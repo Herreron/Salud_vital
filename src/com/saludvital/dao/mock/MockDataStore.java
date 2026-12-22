@@ -232,33 +232,28 @@ public class MockDataStore {
     }
 
     private void seedEmployees() {
-        employees.add(new Employee(1, "CC", "11120001", "Dra. Patricia Vega",
-                "director@saludvital.com", "3115001001", true,
-                "director", "dir123", UserRole.DIRECTOR, null, null,
-                "Dirección General", LocalDate.of(2020, 2, 10), null));
-
-        employees.add(new Employee(2, "CC", "11120002", "Carlos Méndez",
+        employees.add(new Employee(1, "CC", "11120002", "Carlos Méndez",
                 "admin@saludvital.com", "3115001002", true,
-                "admin", "admin123", UserRole.ADMINISTRATOR, 1, "Dra. Patricia Vega",
-                "Administración", LocalDate.of(2021, 5, 15), null));
+                "admin", "admin123", UserRole.ADMINISTRATOR, null, null,
+                "Administración", LocalDate.of(2020, 5, 15), null));
 
         Employee e3 = new Employee(3, "CC", "11120003", "Camila Rios",
                 "camila.rios@saludvital.com", "3115001003", true,
-                "camila.rios", "1234", UserRole.RECEPTIONIST, 2, "Carlos Méndez",
+                "camila.rios", "1234", UserRole.RECEPTIONIST, 1, "Carlos Méndez",
                 "Recepción", LocalDate.of(2023, 3, 1), null);
         e3.setWorkShift("Mañana");
         employees.add(e3);
 
         Employee e4 = new Employee(4, "CC", "16700101", "Dr. Gerardo Ordóñez",
                 "g.ordonez@saludvital.com", "3104001001", true,
-                "gerardo.ordonez", "1234", UserRole.DOCTOR, 1, "Dra. Patricia Vega",
+                "gerardo.ordonez", "1234", UserRole.DOCTOR, 1, "Carlos Méndez",
                 "Medicina General", LocalDate.of(2021, 8, 20), 1);
         e4.setMedicalLicense("RM-10421");
         employees.add(e4);
 
         Employee e5 = new Employee(5, "CC", "66700102", "Dra. Elena Manrique",
                 "e.manrique@saludvital.com", "3104001002", true,
-                "elena.manrique", "1234", UserRole.DOCTOR, 1, "Dra. Patricia Vega",
+                "elena.manrique", "1234", UserRole.DOCTOR, 1, "Carlos Méndez",
                 "Medicina General", LocalDate.of(2022, 1, 12), 2);
         e5.setMedicalLicense("RM-10538");
         employees.add(e5);

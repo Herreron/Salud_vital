@@ -175,7 +175,7 @@ public class JdbcPatientDAO implements PatientDAO {
 
                 if (patient.getMedicalRecordNumber() == null
                         || patient.getMedicalRecordNumber().trim().isEmpty()) {
-                    String recordNumber = "HC-2026-" + generatedId;
+                    String recordNumber = generateUniqueMedicalRecord(conn, generatedId);
                     patient.setMedicalRecordNumber(recordNumber);
                     String updateRecordSql = "UPDATE paciente SET numero_historia_clinica = ? WHERE id = ?";
                     try (PreparedStatement psRec = conn.prepareStatement(updateRecordSql)) {
@@ -199,6 +199,25 @@ public class JdbcPatientDAO implements PatientDAO {
             }
         } catch (SQLException e) {
             throw new RuntimeException("Error de conexión JDBC: " + e.getMessage(), e);
+        }
+    }
+
+    private String generateUniqueMedicalRecord(Connection conn, int startNum)
+            throws SQLException {
+        String checkSql = "SELECT COUNT(*) FROM paciente WHERE numero_historia_clinica = ?";
+        int year = java.time.LocalDate.now().getYear();
+        int num = startNum;
+        while (true) {
+            String candidate = String.format("HC-%d-%04d", year, num);
+            try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
+                psCheck.setString(1, candidate);
+                try (ResultSet rsCheck = psCheck.executeQuery()) {
+                    if (rsCheck.next() && rsCheck.getInt(1) == 0) {
+                        return candidate;
+                    }
+                }
+            }
+            num = num + 1;
         }
     }
 
