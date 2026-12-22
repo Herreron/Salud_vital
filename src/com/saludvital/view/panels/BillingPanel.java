@@ -1,8 +1,1028 @@
 package com.saludvital.view.panels;
+
+import com.saludvital.model.AppointmentServiceCharge;
+import com.saludvital.model.Invoice;
+import com.saludvital.model.Patient;
+import com.saludvital.model.PrescriptionItem;
+import com.saludvital.util.ResourceManager;
+import com.saludvital.view.components.ActionButtonEditor;
+import com.saludvital.view.components.ActionButtonRenderer;
+import com.saludvital.view.components.RoundedPanel;
+import com.saludvital.view.components.TableActionListener;
+import com.saludvital.view.components.UiStyleHelper;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.ActionListener;
+import java.math.BigDecimal;
+import java.util.List;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
+import javax.swing.ImageIcon;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JRadioButton;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingConstants;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableColumn;
+
+// Panel de facturación embebido en la pestaña "$ Facturación" de Recepción
 public class BillingPanel extends JPanel {
-    
+
+    public static final String HEADER_NONE = "NONE";
+    public static final String HEADER_FOUND = "FOUND";
+    public static final String HEADER_NOT_FOUND = "NOT_FOUND";
+
+    public static final String CARD_SEARCH_INVOICE = "SEARCH_INVOICE";
+    public static final String CARD_PAY_INVOICE = "PAY_INVOICE";
+
+    public static final String STATUS_ALL = "Todas";
+    public static final String STATUS_ACTIVE = "Activa";
+    public static final String STATUS_PAID = "Pagada";
+    public static final String STATUS_DEBT = "Con saldo / Deuda";
+
+    public static final String METHOD_CASH = "Efectivo";
+    public static final String METHOD_DEBIT = "Débito";
+    public static final String METHOD_CREDIT = "Crédito";
+    public static final String METHOD_TRANSFER = "Transferencia";
+    public static final String METHOD_BREB = "Llave Bre-B";
+
+    // Columna izquierda: búsqueda de paciente
+    private JComboBox<String> docTypeCombo;
+    private JTextField docNumberField;
+    private JButton clearSearchButton;
+    private JButton searchButton;
+
+    // Encabezado ficha paciente
+    private CardLayout patientHeaderCardLayout;
+    private JPanel patientHeaderContainer;
+    private JLabel patientNameLabel;
+    private JLabel patientDetailsLabel;
+    private JLabel patientDebtBadge;
+    private JButton updatePatientButton;
+    private JLabel notFoundMessageLabel;
+    private JButton registerPatientButton;
+
+    // Cartas principales de facturación
+    private CardLayout billingCardLayout;
+    private JPanel billingContainer;
+
+    // Carta SEARCH_INVOICE
+    private JComboBox<String> statusFilterCombo;
+    private JTextField filterDateField;
+    private JButton filterDateButton;
+    private JTextField filterCodeField;
+    private JButton validateFilterButton;
+    private JLabel searchWarningLabel;
+    private JLabel invoiceCountLabel;
+    private DefaultTableModel invoiceTableModel;
+    private JTable invoiceTable;
+    private JLabel selectedInvoiceLabel;
+    private JButton chooseInvoiceButton;
+
+    // Carta PAY_INVOICE
+    private JButton backToSearchButton;
+    private JLabel payInvoiceCodeLabel;
+    private JLabel payBreakdownLabel;
+    private DefaultTableModel servicesTableModel;
+    private JTable servicesTable;
+    private JLabel totalToPayValueLabel;
+    private JRadioButton fullPaymentRadio;
+    private JRadioButton partialPaymentRadio;
+    private JTextField partialAmountField;
+    private JLabel remainingBalanceLabel;
+    private JTextField cashReceivedField;
+    private JLabel changeLabel;
+    private JLabel payWarningLabel;
+
+    private JRadioButton cashRadio;
+    private JRadioButton debitRadio;
+    private JRadioButton creditRadio;
+    private JRadioButton transferRadio;
+    private JRadioButton brebRadio;
+
+    private JLabel payFooterSummaryLabel;
+    private JButton markDebtButton;
+    private JButton payButton;
+
     public BillingPanel() {
-        
+        initComponents();
+    }
+
+    private void initComponents() {
+        setLayout(new BorderLayout(16, 0));
+        setBackground(UiStyleHelper.BG_APP);
+        setBorder(BorderFactory.createEmptyBorder(14, 16, 16, 16));
+
+        JPanel leftColumn = buildSearchCard();
+        leftColumn.setPreferredSize(new Dimension(330, 0));
+
+        JPanel rightColumn = new JPanel(new BorderLayout(0, 12));
+        rightColumn.setOpaque(false);
+
+        patientHeaderCardLayout = new CardLayout();
+        patientHeaderContainer = new JPanel(patientHeaderCardLayout);
+        patientHeaderContainer.setOpaque(false);
+        patientHeaderContainer.add(buildHeaderNonePanel(), HEADER_NONE);
+        patientHeaderContainer.add(buildHeaderFoundPanel(), HEADER_FOUND);
+        patientHeaderContainer.add(buildHeaderNotFoundPanel(), HEADER_NOT_FOUND);
+        patientHeaderCardLayout.show(patientHeaderContainer, HEADER_NONE);
+
+        billingCardLayout = new CardLayout();
+        billingContainer = new JPanel(billingCardLayout);
+        billingContainer.setOpaque(false);
+        billingContainer.add(buildSearchInvoiceCard(), CARD_SEARCH_INVOICE);
+        billingContainer.add(buildPayInvoiceCard(), CARD_PAY_INVOICE);
+        billingCardLayout.show(billingContainer, CARD_SEARCH_INVOICE);
+
+        rightColumn.add(patientHeaderContainer, BorderLayout.NORTH);
+        rightColumn.add(billingContainer, BorderLayout.CENTER);
+
+        add(leftColumn, BorderLayout.WEST);
+        add(rightColumn, BorderLayout.CENTER);
+    }
+
+    private JPanel buildSearchCard() {
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setOpaque(false);
+
+        RoundedPanel card = UiStyleHelper.createCardPanel(22);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(BorderFactory.createEmptyBorder(28, 22, 26, 22));
+
+        JLabel title = new JLabel("Buscar paciente");
+        title.setFont(ResourceManager.getBoldFont(28f));
+        title.setForeground(UiStyleHelper.PRIMARY_TEAL);
+        title.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        docTypeCombo = new JComboBox<String>(new String[]{
+            "CC - Cédula de ciudadanía",
+            "TI - Tarjeta de identidad",
+            "CE - Cédula de extranjería",
+            "Pasaporte"
+        });
+        UiStyleHelper.stylePillComboBox(docTypeCombo);
+        docTypeCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        docTypeCombo.setPreferredSize(new Dimension(280, 44));
+        docTypeCombo.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        docNumberField = new JTextField();
+        UiStyleHelper.stylePillTextField(docNumberField, "Número de identificación");
+        docNumberField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        docNumberField.setPreferredSize(new Dimension(280, 44));
+        docNumberField.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JPanel buttonsRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
+        buttonsRow.setOpaque(false);
+        buttonsRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+
+        clearSearchButton = new JButton("Limpiar");
+        UiStyleHelper.styleSecondaryButton(clearSearchButton);
+        clearSearchButton.setPreferredSize(new Dimension(122, 38));
+
+        searchButton = new JButton("Buscar");
+        UiStyleHelper.stylePrimaryButton(searchButton);
+        searchButton.setPreferredSize(new Dimension(122, 38));
+
+        buttonsRow.add(clearSearchButton);
+        buttonsRow.add(searchButton);
+
+        card.add(Box.createVerticalStrut(12));
+        card.add(title);
+        card.add(Box.createVerticalStrut(26));
+        card.add(docTypeCombo);
+        card.add(Box.createVerticalStrut(18));
+        card.add(docNumberField);
+        card.add(Box.createVerticalStrut(28));
+        card.add(buttonsRow);
+        card.add(Box.createVerticalGlue());
+
+        wrapper.add(card, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    private JPanel buildHeaderNonePanel() {
+        JPanel empty = new JPanel();
+        empty.setOpaque(false);
+        empty.setPreferredSize(new Dimension(0, 0));
+        return empty;
+    }
+
+    private JPanel buildHeaderFoundPanel() {
+        RoundedPanel banner = new RoundedPanel(28, UiStyleHelper.PRIMARY_TEAL, 2);
+        banner.setBackground(UiStyleHelper.TEAL_PALE_BG);
+        banner.setLayout(new BorderLayout(12, 2));
+        banner.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 16));
+
+        JPanel infoCol = new JPanel();
+        infoCol.setLayout(new BoxLayout(infoCol, BoxLayout.Y_AXIS));
+        infoCol.setOpaque(false);
+
+        patientNameLabel = new JLabel("");
+        patientNameLabel.setFont(ResourceManager.getBoldFont(20f));
+        patientNameLabel.setForeground(UiStyleHelper.TEXT_DARK);
+
+        patientDetailsLabel = new JLabel("");
+        patientDetailsLabel.setFont(ResourceManager.getRegularFont(13f));
+        patientDetailsLabel.setForeground(new Color(55, 65, 81));
+
+        infoCol.add(patientNameLabel);
+        infoCol.add(Box.createVerticalStrut(2));
+        infoCol.add(patientDetailsLabel);
+
+        JPanel actionCol = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        actionCol.setOpaque(false);
+
+        patientDebtBadge = new JLabel("Deuda: $0");
+        UiStyleHelper.styleStatusLabel(patientDebtBadge, "PAGADA");
+        patientDebtBadge.setPreferredSize(new Dimension(140, 28));
+
+        updatePatientButton = new JButton("Actualizar datos");
+        UiStyleHelper.styleSecondaryButton(updatePatientButton);
+        updatePatientButton.setFont(ResourceManager.getBoldFont(13f));
+        updatePatientButton.setPreferredSize(new Dimension(145, 32));
+
+        actionCol.add(patientDebtBadge);
+        actionCol.add(updatePatientButton);
+
+        banner.add(infoCol, BorderLayout.CENTER);
+        banner.add(actionCol, BorderLayout.EAST);
+        return banner;
+    }
+
+    private JPanel buildHeaderNotFoundPanel() {
+        RoundedPanel banner = new RoundedPanel(20, UiStyleHelper.AMBER_BORDER, 1);
+        banner.setBackground(UiStyleHelper.AMBER_BG);
+        banner.setLayout(new BorderLayout(12, 0));
+        banner.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 16));
+
+        notFoundMessageLabel = new JLabel("No se encontró ningún paciente con el documento ingresado.");
+        notFoundMessageLabel.setFont(ResourceManager.getBoldFont(15f));
+        notFoundMessageLabel.setForeground(UiStyleHelper.AMBER_FG);
+
+        registerPatientButton = new JButton("Registrar nuevo paciente");
+        UiStyleHelper.stylePrimaryButton(registerPatientButton);
+        registerPatientButton.setFont(ResourceManager.getBoldFont(13f));
+        registerPatientButton.setPreferredSize(new Dimension(190, 34));
+
+        banner.add(notFoundMessageLabel, BorderLayout.CENTER);
+        banner.add(registerPatientButton, BorderLayout.EAST);
+        return banner;
+    }
+
+    private JPanel buildSearchInvoiceCard() {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setOpaque(false);
+
+        // Tarjeta superior de filtros
+        RoundedPanel filterCard = UiStyleHelper.createCardPanel(18);
+        filterCard.setLayout(new BoxLayout(filterCard, BoxLayout.Y_AXIS));
+        filterCard.setBorder(BorderFactory.createEmptyBorder(14, 18, 12, 18));
+
+        JLabel heading = new JLabel("Buscar consulta / Facturas activas");
+        heading.setFont(ResourceManager.getBoldFont(24f));
+        heading.setForeground(UiStyleHelper.TEXT_DARK);
+        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel filtersRow = new JPanel(new GridBagLayout());
+        filtersRow.setOpaque(false);
+        filtersRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(8, 0, 2, 10);
+        gbc.anchor = GridBagConstraints.WEST;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        statusFilterCombo = new JComboBox<String>(new String[]{
+            STATUS_ALL,
+            STATUS_ACTIVE,
+            STATUS_PAID,
+            STATUS_DEBT
+        });
+        UiStyleHelper.stylePillComboBox(statusFilterCombo);
+        statusFilterCombo.setPreferredSize(new Dimension(165, 36));
+
+        filterDateField = new JTextField();
+        UiStyleHelper.stylePillTextField(filterDateField, "dd/MM/yyyy");
+        filterDateField.setPreferredSize(new Dimension(120, 36));
+        filterDateButton = new JButton(ResourceManager.loadIcon("calendario.png", 20, 20));
+        UiStyleHelper.styleSecondaryButton(filterDateButton);
+        filterDateButton.setPreferredSize(new Dimension(42, 36));
+        filterDateButton.setMargin(new Insets(0, 0, 0, 0));
+
+        JPanel datePanel = new JPanel(new BorderLayout(4, 0));
+        datePanel.setOpaque(false);
+        datePanel.add(filterDateField, BorderLayout.CENTER);
+        datePanel.add(filterDateButton, BorderLayout.EAST);
+
+        filterCodeField = new JTextField();
+        UiStyleHelper.stylePillTextField(filterCodeField, "Escribe el código");
+        filterCodeField.setPreferredSize(new Dimension(180, 36));
+
+        validateFilterButton = new JButton("Validar");
+        UiStyleHelper.styleSecondaryButton(validateFilterButton);
+        validateFilterButton.setPreferredSize(new Dimension(110, 36));
+
+        addFilterColumn(filtersRow, gbc, 0, "Estado de factura", statusFilterCombo, 0.25);
+        addFilterColumn(filtersRow, gbc, 1, "Fecha", datePanel, 0.25);
+        addFilterColumn(filtersRow, gbc, 2, "Código-consulta / factura", filterCodeField, 0.35);
+
+        gbc.gridx = 3;
+        gbc.gridy = 0;
+        gbc.weightx = 0.15;
+        gbc.insets = new Insets(8, 4, 2, 0);
+        filtersRow.add(new JLabel(" "), gbc);
+        gbc.gridy = 1;
+        filtersRow.add(validateFilterButton, gbc);
+
+        searchWarningLabel = new JLabel(" ");
+        searchWarningLabel.setFont(ResourceManager.getBoldFont(13f));
+        searchWarningLabel.setForeground(UiStyleHelper.DANGER_RED);
+        searchWarningLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        filterCard.add(heading);
+        filterCard.add(filtersRow);
+        filterCard.add(Box.createVerticalStrut(4));
+        filterCard.add(searchWarningLabel);
+
+        // Tarjeta inferior con tabla de facturas
+        RoundedPanel tableCard = UiStyleHelper.createCardPanel(18);
+        tableCard.setLayout(new BorderLayout(0, 10));
+        tableCard.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+
+        JPanel tableHeader = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        tableHeader.setOpaque(false);
+        JLabel tableTitle = new JLabel("Facturas activas");
+        tableTitle.setFont(ResourceManager.getBoldFont(22f));
+        tableTitle.setForeground(UiStyleHelper.TEXT_DARK);
+        invoiceCountLabel = new JLabel("(0 facturas)");
+        invoiceCountLabel.setFont(ResourceManager.getRegularFont(14f));
+        invoiceCountLabel.setForeground(UiStyleHelper.TEXT_MUTED);
+        tableHeader.add(tableTitle);
+        tableHeader.add(invoiceCountLabel);
+
+        invoiceTableModel = new DefaultTableModel(
+                new String[]{"Fecha", "Especialidad", "Código", "Saldo", "Estado", "Acción"}, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return column == 5;
+            }
+        };
+        invoiceTable = new JTable(invoiceTableModel);
+        UiStyleHelper.styleCleanTable(invoiceTable);
+        invoiceTable.getColumnModel().getColumn(0).setPreferredWidth(105);
+        invoiceTable.getColumnModel().getColumn(1).setPreferredWidth(150);
+        invoiceTable.getColumnModel().getColumn(2).setPreferredWidth(125);
+        invoiceTable.getColumnModel().getColumn(3).setPreferredWidth(105);
+        invoiceTable.getColumnModel().getColumn(4).setPreferredWidth(100);
+        invoiceTable.getColumnModel().getColumn(5).setPreferredWidth(140);
+        invoiceTable.getColumnModel().getColumn(5).setMinWidth(130);
+
+        JScrollPane scrollPane = new JScrollPane(invoiceTable);
+        UiStyleHelper.styleTableScrollPane(scrollPane);
+
+        JPanel footer = new JPanel(new BorderLayout());
+        footer.setOpaque(false);
+        footer.setBorder(BorderFactory.createEmptyBorder(4, 2, 0, 2));
+
+        selectedInvoiceLabel = new JLabel("Factura seleccionada: Ninguna");
+        selectedInvoiceLabel.setFont(ResourceManager.getBoldFont(14f));
+        selectedInvoiceLabel.setForeground(UiStyleHelper.TEXT_DARK);
+
+        chooseInvoiceButton = new JButton("Elegir");
+        UiStyleHelper.stylePrimaryButton(chooseInvoiceButton);
+        chooseInvoiceButton.setPreferredSize(new Dimension(150, 38));
+        chooseInvoiceButton.setEnabled(false);
+
+        footer.add(selectedInvoiceLabel, BorderLayout.WEST);
+        footer.add(chooseInvoiceButton, BorderLayout.EAST);
+
+        tableCard.add(tableHeader, BorderLayout.NORTH);
+        tableCard.add(scrollPane, BorderLayout.CENTER);
+        tableCard.add(footer, BorderLayout.SOUTH);
+
+        panel.add(filterCard, BorderLayout.NORTH);
+        panel.add(tableCard, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildPayInvoiceCard() {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setOpaque(false);
+
+        // Tarjeta superior: resumen de factura + servicios adicionales
+        RoundedPanel summaryCard = UiStyleHelper.createCardPanel(18);
+        summaryCard.setLayout(new BorderLayout(0, 8));
+        summaryCard.setBorder(BorderFactory.createEmptyBorder(14, 18, 12, 18));
+
+        JPanel topRow = new JPanel(new BorderLayout());
+        topRow.setOpaque(false);
+
+        JPanel titleGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+        titleGroup.setOpaque(false);
+        JLabel heading = new JLabel("Pagar consulta");
+        heading.setFont(ResourceManager.getBoldFont(24f));
+        heading.setForeground(UiStyleHelper.TEXT_DARK);
+        payInvoiceCodeLabel = new JLabel("Factura #---");
+        payInvoiceCodeLabel.setFont(ResourceManager.getBoldFont(20f));
+        payInvoiceCodeLabel.setForeground(UiStyleHelper.PRIMARY_TEAL);
+        titleGroup.add(heading);
+        titleGroup.add(payInvoiceCodeLabel);
+
+        backToSearchButton = new JButton("Volver");
+        UiStyleHelper.styleSecondaryButton(backToSearchButton);
+        backToSearchButton.setPreferredSize(new Dimension(110, 34));
+
+        topRow.add(titleGroup, BorderLayout.WEST);
+        topRow.add(backToSearchButton, BorderLayout.EAST);
+
+        payBreakdownLabel = new JLabel(" ");
+        payBreakdownLabel.setFont(ResourceManager.getRegularFont(14f));
+        payBreakdownLabel.setForeground(new Color(55, 65, 81));
+        payBreakdownLabel.setBorder(BorderFactory.createEmptyBorder(2, 14, 2, 0));
+
+        servicesTableModel = new DefaultTableModel(
+                new String[]{"Concepto / Ítem", "Tipo", "Cantidad", "Valor unitario", "Subtotal"}, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        servicesTable = new JTable(servicesTableModel);
+        UiStyleHelper.styleCleanTable(servicesTable);
+        servicesTable.setRowHeight(34);
+        servicesTable.getColumnModel().getColumn(0).setPreferredWidth(235);
+        servicesTable.getColumnModel().getColumn(1).setPreferredWidth(105);
+        servicesTable.getColumnModel().getColumn(2).setPreferredWidth(70);
+        servicesTable.getColumnModel().getColumn(3).setPreferredWidth(110);
+        servicesTable.getColumnModel().getColumn(4).setPreferredWidth(110);
+
+        JScrollPane servicesScroll = new JScrollPane(servicesTable);
+        UiStyleHelper.styleTableScrollPane(servicesScroll);
+        servicesScroll.setPreferredSize(new Dimension(0, 118));
+
+        JPanel headerStack = new JPanel();
+        headerStack.setLayout(new BoxLayout(headerStack, BoxLayout.Y_AXIS));
+        headerStack.setOpaque(false);
+        topRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        payBreakdownLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        headerStack.add(topRow);
+        headerStack.add(payBreakdownLabel);
+
+        summaryCard.add(headerStack, BorderLayout.NORTH);
+        summaryCard.add(servicesScroll, BorderLayout.CENTER);
+
+        // Tarjeta principal de pago: izquierda (totales y campos), derecha (tipo de pago + logo)
+        RoundedPanel paymentCard = UiStyleHelper.createCardPanel(18);
+        paymentCard.setLayout(new BorderLayout(0, 12));
+        paymentCard.setBorder(BorderFactory.createEmptyBorder(16, 20, 14, 20));
+
+        JPanel twoCols = new JPanel(new GridBagLayout());
+        twoCols.setOpaque(false);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridy = 0;
+        gbc.fill = GridBagConstraints.BOTH;
+        gbc.weighty = 1.0;
+
+        JPanel leftPayment = buildLeftPaymentControls();
+        JPanel rightPayment = buildPaymentMethodCard();
+
+        gbc.gridx = 0;
+        gbc.weightx = 0.56;
+        gbc.insets = new Insets(0, 0, 0, 14);
+        twoCols.add(leftPayment, gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 0.44;
+        gbc.insets = new Insets(0, 0, 0, 0);
+        twoCols.add(rightPayment, gbc);
+
+        // Pie de pago
+        JPanel footer = new JPanel(new BorderLayout(10, 0));
+        footer.setOpaque(false);
+        footer.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, UiStyleHelper.BORDER_SOFT));
+
+        payFooterSummaryLabel = new JLabel(" ");
+        payFooterSummaryLabel.setFont(ResourceManager.getBoldFont(13f));
+        payFooterSummaryLabel.setForeground(UiStyleHelper.TEXT_DARK);
+        payFooterSummaryLabel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+
+        JPanel footerButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 8));
+        footerButtons.setOpaque(false);
+
+        markDebtButton = new JButton("Dejar pendiente (Registrar deuda)");
+        UiStyleHelper.styleSecondaryButton(markDebtButton);
+        markDebtButton.setPreferredSize(new Dimension(250, 38));
+
+        payButton = new JButton("Pagar");
+        UiStyleHelper.stylePrimaryButton(payButton);
+        payButton.setPreferredSize(new Dimension(145, 38));
+
+        footerButtons.add(markDebtButton);
+        footerButtons.add(payButton);
+
+        footer.add(payFooterSummaryLabel, BorderLayout.WEST);
+        footer.add(footerButtons, BorderLayout.EAST);
+
+        paymentCard.add(twoCols, BorderLayout.CENTER);
+        paymentCard.add(footer, BorderLayout.SOUTH);
+
+        panel.add(summaryCard, BorderLayout.NORTH);
+        panel.add(paymentCard, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildLeftPaymentControls() {
+        JPanel col = new JPanel();
+        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+        col.setOpaque(false);
+
+        // Total a pagar destacado como en página 7
+        JPanel totalRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        totalRow.setOpaque(false);
+        totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel totalCaption = new JLabel("Total a pagar");
+        totalCaption.setOpaque(true);
+        totalCaption.setBackground(UiStyleHelper.TEAL_PALE_BG);
+        totalCaption.setForeground(UiStyleHelper.TEXT_DARK);
+        totalCaption.setFont(ResourceManager.getBoldFont(20f));
+        totalCaption.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+
+        totalToPayValueLabel = new JLabel("$0");
+        totalToPayValueLabel.setFont(ResourceManager.getBoldFont(26f));
+        totalToPayValueLabel.setForeground(UiStyleHelper.TEXT_DARK);
+
+        totalRow.add(totalCaption);
+        totalRow.add(totalToPayValueLabel);
+
+        // Modalidad: Pago total vs Pago parcial
+        JPanel modeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 18, 0));
+        modeRow.setOpaque(false);
+        modeRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        fullPaymentRadio = createStyledRadio("Pago total", true);
+        partialPaymentRadio = createStyledRadio("Pago parcial", false);
+        ButtonGroup modeGroup = new ButtonGroup();
+        modeGroup.add(fullPaymentRadio);
+        modeGroup.add(partialPaymentRadio);
+        modeRow.add(fullPaymentRadio);
+        modeRow.add(partialPaymentRadio);
+
+        // Fila Abona -> Resta
+        JPanel partialRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        partialRow.setOpaque(false);
+        partialRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel abonaLabel = new JLabel("Abona:");
+        abonaLabel.setFont(ResourceManager.getBoldFont(14f));
+        abonaLabel.setForeground(UiStyleHelper.TEXT_DARK);
+        abonaLabel.setPreferredSize(new Dimension(115, 28));
+
+        partialAmountField = new JTextField();
+        UiStyleHelper.stylePillTextField(partialAmountField, "Ej. 60000");
+        partialAmountField.setPreferredSize(new Dimension(145, 36));
+        partialAmountField.setEnabled(false);
+
+        remainingBalanceLabel = new JLabel("Resta: $0");
+        remainingBalanceLabel.setFont(ResourceManager.getBoldFont(15f));
+        remainingBalanceLabel.setForeground(UiStyleHelper.TEXT_DARK);
+
+        partialRow.add(abonaLabel);
+        partialRow.add(partialAmountField);
+        partialRow.add(remainingBalanceLabel);
+
+        // Fila Paga / Efectivo recibido -> Cambio
+        JPanel cashRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        cashRow.setOpaque(false);
+        cashRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel cashLabel = new JLabel("Efectivo recibido:");
+        cashLabel.setFont(ResourceManager.getBoldFont(14f));
+        cashLabel.setForeground(UiStyleHelper.TEXT_DARK);
+        cashLabel.setPreferredSize(new Dimension(115, 28));
+
+        cashReceivedField = new JTextField();
+        UiStyleHelper.stylePillTextField(cashReceivedField, "Ej. 80000");
+        cashReceivedField.setPreferredSize(new Dimension(145, 36));
+
+        changeLabel = new JLabel("Cambio: $0");
+        changeLabel.setFont(ResourceManager.getBoldFont(15f));
+        changeLabel.setForeground(UiStyleHelper.MINT_FG);
+
+        cashRow.add(cashLabel);
+        cashRow.add(cashReceivedField);
+        cashRow.add(changeLabel);
+
+        payWarningLabel = new JLabel(" ");
+        payWarningLabel.setFont(ResourceManager.getBoldFont(13f));
+        payWarningLabel.setForeground(UiStyleHelper.DANGER_RED);
+        payWarningLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        col.add(totalRow);
+        col.add(Box.createVerticalStrut(12));
+        col.add(modeRow);
+        col.add(Box.createVerticalStrut(10));
+        col.add(partialRow);
+        col.add(Box.createVerticalStrut(10));
+        col.add(cashRow);
+        col.add(Box.createVerticalStrut(8));
+        col.add(payWarningLabel);
+        col.add(Box.createVerticalGlue());
+        return col;
+    }
+
+    private JPanel buildPaymentMethodCard() {
+        RoundedPanel card = new RoundedPanel(20, UiStyleHelper.PRIMARY_TEAL, 2);
+        card.setBackground(Color.WHITE);
+        card.setLayout(new BorderLayout(8, 8));
+        card.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
+
+        JLabel title = new JLabel("Tipo de pago", SwingConstants.CENTER);
+        title.setFont(ResourceManager.getBoldFont(16f));
+        title.setForeground(UiStyleHelper.TEXT_DARK);
+
+        JPanel radioCol = new JPanel();
+        radioCol.setLayout(new BoxLayout(radioCol, BoxLayout.Y_AXIS));
+        radioCol.setOpaque(false);
+
+        cashRadio = createStyledRadio(METHOD_CASH, true);
+        debitRadio = createStyledRadio(METHOD_DEBIT, false);
+        creditRadio = createStyledRadio(METHOD_CREDIT, false);
+        transferRadio = createStyledRadio(METHOD_TRANSFER, false);
+        brebRadio = createStyledRadio(METHOD_BREB, false);
+
+        ButtonGroup group = new ButtonGroup();
+        group.add(cashRadio);
+        group.add(debitRadio);
+        group.add(creditRadio);
+        group.add(transferRadio);
+        group.add(brebRadio);
+
+        radioCol.add(cashRadio);
+        radioCol.add(Box.createVerticalStrut(6));
+        radioCol.add(debitRadio);
+        radioCol.add(Box.createVerticalStrut(6));
+        radioCol.add(creditRadio);
+        radioCol.add(Box.createVerticalStrut(6));
+        radioCol.add(transferRadio);
+        radioCol.add(Box.createVerticalStrut(6));
+        radioCol.add(brebRadio);
+
+        JPanel body = new JPanel(new BorderLayout(10, 0));
+        body.setOpaque(false);
+        body.add(radioCol, BorderLayout.CENTER);
+
+        ImageIcon logo = ResourceManager.loadIcon("logo.png", 76, -1);
+        if (logo != null) {
+            JLabel logoLabel = new JLabel(logo, SwingConstants.CENTER);
+            body.add(logoLabel, BorderLayout.EAST);
+        }
+
+        card.add(title, BorderLayout.NORTH);
+        card.add(body, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JRadioButton createStyledRadio(String text, boolean selected) {
+        JRadioButton radio = new JRadioButton(text, selected);
+        radio.setFont(ResourceManager.getRegularFont(15f));
+        radio.setForeground(UiStyleHelper.TEXT_DARK);
+        radio.setOpaque(false);
+        radio.setFocusPainted(false);
+        radio.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        return radio;
+    }
+
+    private void addFilterColumn(JPanel parent, GridBagConstraints gbc, int col,
+                                 String labelText, Component input, double weightX) {
+        gbc.gridx = col;
+        gbc.gridy = 0;
+        gbc.weightx = weightX;
+        JLabel label = new JLabel(labelText);
+        label.setFont(ResourceManager.getBoldFont(13f));
+        label.setForeground(UiStyleHelper.TEXT_DARK);
+        parent.add(label, gbc);
+        gbc.gridy = 1;
+        parent.add(input, gbc);
+    }
+
+    // --- Métodos expuestos para BillingController ---
+
+    public void showBillingCard(String cardName) {
+        billingCardLayout.show(billingContainer, cardName);
+    }
+
+    public void showPatientHeader(String headerCard) {
+        patientHeaderCardLayout.show(patientHeaderContainer, headerCard);
+    }
+
+    public void displayPatient(Patient patient, String extraCategoryText, BigDecimal debtAmount) {
+        patientNameLabel.setText(patient.getName());
+        String phone = "";
+        if (patient.getPhone() != null) {
+            phone = patient.getPhone();
+        }
+        String email = "";
+        if (patient.getEmail() != null) {
+            email = patient.getEmail();
+        }
+        String categoryLabel = "";
+        if (patient.getCategory() != null) {
+            categoryLabel = patient.getCategory().getDisplayName();
+        }
+        if (extraCategoryText != null && !extraCategoryText.isEmpty()) {
+            categoryLabel = categoryLabel + " (" + extraCategoryText + ")";
+        }
+        patientDetailsLabel.setText(patient.getDocumentType() + " " + patient.getDocumentNumber()
+                + "   Tel " + phone
+                + "   Email: " + email
+                + "   Categoría: " + categoryLabel);
+
+        String debtText = "Deuda: " + UiStyleHelper.formatCurrency(debtAmount);
+        patientDebtBadge.setText(debtText);
+        if (debtAmount != null && debtAmount.compareTo(BigDecimal.ZERO) > 0) {
+            UiStyleHelper.styleStatusLabel(patientDebtBadge, "DEUDA");
+        } else {
+            UiStyleHelper.styleStatusLabel(patientDebtBadge, "PAGADA");
+        }
+        showPatientHeader(HEADER_FOUND);
+    }
+
+    public void setNotFoundMessage(String docType, String docNumber) {
+        notFoundMessageLabel.setText("No se encontró el paciente " + docType + " " + docNumber
+                + ". ¿Deseas registrarlo ahora?");
+        showPatientHeader(HEADER_NOT_FOUND);
+    }
+
+    public void loadSearchFieldsForPatient(Patient patient) {
+        if (patient == null) {
+            return;
+        }
+        String docType = patient.getDocumentType();
+        if ("TI".equals(docType)) {
+            docTypeCombo.setSelectedIndex(1);
+        } else if ("CE".equals(docType)) {
+            docTypeCombo.setSelectedIndex(2);
+        } else if ("Pasaporte".equals(docType)) {
+            docTypeCombo.setSelectedIndex(3);
+        } else {
+            docTypeCombo.setSelectedIndex(0);
+        }
+        docNumberField.setText(patient.getDocumentNumber());
+    }
+
+    public String getSelectedDocumentTypeCode() {
+        Object item = docTypeCombo.getSelectedItem();
+        if (item == null) {
+            return "CC";
+        }
+        String text = item.toString();
+        if (text.startsWith("CC")) {
+            return "CC";
+        }
+        if (text.startsWith("TI")) {
+            return "TI";
+        }
+        if (text.startsWith("CE")) {
+            return "CE";
+        }
+        return "Pasaporte";
+    }
+
+    public String getDocumentNumberInput() {
+        return docNumberField.getText().trim();
+    }
+
+    public void clearSearchFields() {
+        docTypeCombo.setSelectedIndex(0);
+        docNumberField.setText("");
+        showPatientHeader(HEADER_NONE);
+        statusFilterCombo.setSelectedIndex(0);
+        filterDateField.setText("");
+        filterCodeField.setText("");
+        searchWarningLabel.setText(" ");
+        invoiceTableModel.setRowCount(0);
+        invoiceCountLabel.setText("(0 facturas)");
+        selectedInvoiceLabel.setText("Factura seleccionada: Ninguna");
+        chooseInvoiceButton.setEnabled(false);
+        showBillingCard(CARD_SEARCH_INVOICE);
+    }
+
+    public void bindInvoiceActionColumn(TableActionListener listener) {
+        TableColumn col = invoiceTable.getColumnModel().getColumn(5);
+        col.setCellRenderer(new ActionButtonRenderer());
+        col.setCellEditor(new ActionButtonEditor(listener));
+    }
+
+    public void populatePayDetails(Invoice invoice, String specialtyName,
+                                   List<AppointmentServiceCharge> charges,
+                                   List<PrescriptionItem> prescriptions) {
+        payInvoiceCodeLabel.setText("Factura #" + invoice.getInvoiceNumber());
+
+        BigDecimal netConsultation = invoice.getConsultationCost().subtract(invoice.getDiscountAmount());
+        if (netConsultation.compareTo(BigDecimal.ZERO) < 0) {
+            netConsultation = BigDecimal.ZERO;
+        }
+        payBreakdownLabel.setText("Especialidad: " + specialtyName
+                + "   |   Consulta neta: " + UiStyleHelper.formatCurrency(netConsultation)
+                + "   |   Servicios: " + UiStyleHelper.formatCurrency(invoice.getServicesSubtotal())
+                + "   |   Medicamentos: " + UiStyleHelper.formatCurrency(invoice.getMedicationsSubtotal())
+                + "   |   Abonado: " + UiStyleHelper.formatCurrency(invoice.getPaidAmount()));
+
+        servicesTableModel.setRowCount(0);
+        boolean hasItems = false;
+        if (charges != null && !charges.isEmpty()) {
+            hasItems = true;
+            for (int i = 0; i < charges.size(); i++) {
+                AppointmentServiceCharge c = charges.get(i);
+                servicesTableModel.addRow(new Object[]{
+                    c.getServiceName(),
+                    "Servicio",
+                    c.getQuantity(),
+                    UiStyleHelper.formatCurrency(c.getUnitCost()),
+                    UiStyleHelper.formatCurrency(c.getSubtotal())
+                });
+            }
+        }
+        if (prescriptions != null && !prescriptions.isEmpty()) {
+            hasItems = true;
+            for (int i = 0; i < prescriptions.size(); i++) {
+                PrescriptionItem p = prescriptions.get(i);
+                String medName = "Medicamento";
+                BigDecimal unitPrice = BigDecimal.ZERO;
+                if (p.getMedication() != null) {
+                    medName = p.getMedication().toString();
+                    unitPrice = p.getMedication().getUnitPrice();
+                }
+                servicesTableModel.addRow(new Object[]{
+                    medName,
+                    "Medicamento",
+                    p.getQuantity(),
+                    UiStyleHelper.formatCurrency(unitPrice),
+                    UiStyleHelper.formatCurrency(p.getSubtotal())
+                });
+            }
+        }
+        if (!hasItems) {
+            servicesTableModel.addRow(new Object[]{
+                "Sin servicios ni medicamentos adicionales", "-", "-", "-", "$0"
+            });
+        }
+
+        totalToPayValueLabel.setText(UiStyleHelper.formatCurrency(invoice.getPendingBalance()));
+        payFooterSummaryLabel.setText("Factura #" + invoice.getInvoiceNumber()
+                + " \u00B7 " + specialtyName
+                + " \u00B7 " + invoice.getPatientName());
+
+        fullPaymentRadio.setSelected(true);
+        cashRadio.setSelected(true);
+        partialAmountField.setText("");
+        cashReceivedField.setText("");
+        payWarningLabel.setText(" ");
+    }
+
+    public String getSelectedPaymentMethod() {
+        if (cashRadio.isSelected()) {
+            return METHOD_CASH;
+        }
+        if (debitRadio.isSelected()) {
+            return METHOD_DEBIT;
+        }
+        if (creditRadio.isSelected()) {
+            return METHOD_CREDIT;
+        }
+        if (transferRadio.isSelected()) {
+            return METHOD_TRANSFER;
+        }
+        return METHOD_BREB;
+    }
+
+    public boolean isPartialPaymentSelected() {
+        return partialPaymentRadio.isSelected();
+    }
+
+    public void addSearchListener(ActionListener listener) {
+        searchButton.addActionListener(listener);
+        docNumberField.addActionListener(listener);
+    }
+
+    public void addClearSearchListener(ActionListener listener) {
+        clearSearchButton.addActionListener(listener);
+    }
+
+    public void addUpdatePatientListener(ActionListener listener) {
+        updatePatientButton.addActionListener(listener);
+    }
+
+    public void addRegisterPatientListener(ActionListener listener) {
+        registerPatientButton.addActionListener(listener);
+    }
+
+    public void addPaymentMethodListener(ActionListener listener) {
+        cashRadio.addActionListener(listener);
+        debitRadio.addActionListener(listener);
+        creditRadio.addActionListener(listener);
+        transferRadio.addActionListener(listener);
+        brebRadio.addActionListener(listener);
+    }
+
+    public void addPaymentModeListener(ActionListener listener) {
+        fullPaymentRadio.addActionListener(listener);
+        partialPaymentRadio.addActionListener(listener);
+    }
+
+    public void addTextFieldChangeListener(JTextField field, DocumentListener listener) {
+        field.getDocument().addDocumentListener(listener);
+    }
+
+    public JComboBox<String> getStatusFilterCombo() {
+        return statusFilterCombo;
+    }
+
+    public JTextField getFilterDateField() {
+        return filterDateField;
+    }
+
+    public JButton getFilterDateButton() {
+        return filterDateButton;
+    }
+
+    public JTextField getFilterCodeField() {
+        return filterCodeField;
+    }
+
+    public JButton getValidateFilterButton() {
+        return validateFilterButton;
+    }
+
+    public JLabel getSearchWarningLabel() {
+        return searchWarningLabel;
+    }
+
+    public JLabel getInvoiceCountLabel() {
+        return invoiceCountLabel;
+    }
+
+    public DefaultTableModel getInvoiceTableModel() {
+        return invoiceTableModel;
+    }
+
+    public JTable getInvoiceTable() {
+        return invoiceTable;
+    }
+
+    public JLabel getSelectedInvoiceLabel() {
+        return selectedInvoiceLabel;
+    }
+
+    public JButton getChooseInvoiceButton() {
+        return chooseInvoiceButton;
+    }
+
+    public JButton getBackToSearchButton() {
+        return backToSearchButton;
+    }
+
+    public JTextField getPartialAmountField() {
+        return partialAmountField;
+    }
+
+    public JLabel getRemainingBalanceLabel() {
+        return remainingBalanceLabel;
+    }
+
+    public JTextField getCashReceivedField() {
+        return cashReceivedField;
+    }
+
+    public JLabel getChangeLabel() {
+        return changeLabel;
+    }
+
+    public JLabel getPayWarningLabel() {
+        return payWarningLabel;
+    }
+
+    public JButton getMarkDebtButton() {
+        return markDebtButton;
+    }
+
+    public JButton getPayButton() {
+        return payButton;
     }
 }

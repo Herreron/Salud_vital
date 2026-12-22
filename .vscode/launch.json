@@ -3,6 +3,13 @@
     "configurations": [
         {
             "type": "java",
+            "name": "App",
+            "request": "launch",
+            "mainClass": "com.saludvital.App",
+            "projectName": "com.saludvital-salud-vital"
+        },
+        {
+            "type": "java",
             "name": "Salud Vital (Maven Wrapper)",
             "request": "launch",
             "mainClass": "com.saludvital.App",
